@@ -1,0 +1,95 @@
+"""Shared helpers for the experiment scripts: output handling and plot style."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+plt.rcParams.update(
+    {
+        "figure.dpi": 110,
+        "font.size": 10,
+        "axes.grid": True,
+        "grid.alpha": 0.3,
+    }
+)
+
+
+class Tee:
+    """Duplicate everything printed to stdout into a log file."""
+
+    def __init__(self, path: Path):
+        self._file = open(path, "w", encoding="utf-8")
+        self._stdout = sys.stdout
+
+    def write(self, text: str) -> None:
+        self._stdout.write(text)
+        self._file.write(text)
+
+    def flush(self) -> None:
+        self._stdout.flush()
+        self._file.flush()
+
+    def close(self) -> None:
+        self._file.close()
+
+
+def output_dir(name: str, override: str | None = None) -> Path:
+    """Create and return ``results/<name>`` (or ``override``)."""
+    out = Path(override) if override else REPO_ROOT / "results" / name
+    out.mkdir(parents=True, exist_ok=True)
+    return out
+
+
+def display_path(path: Path) -> str:
+    """Path relative to the repository root when possible (keeps logs machine-independent)."""
+    try:
+        return str(path.resolve().relative_to(REPO_ROOT))
+    except ValueError:
+        return str(path)
+
+
+def start_log(out: Path) -> Tee:
+    tee = Tee(out / "log.txt")
+    sys.stdout = tee
+    return tee
+
+
+def stop_log(tee: Tee) -> None:
+    sys.stdout = tee._stdout
+    tee.close()
+
+
+def _to_jsonable(obj):
+    if isinstance(obj, dict):
+        return {str(k): _to_jsonable(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_to_jsonable(v) for v in obj]
+    if isinstance(obj, np.ndarray):
+        return _to_jsonable(obj.tolist())
+    if isinstance(obj, (np.floating, float)):
+        return None if not np.isfinite(obj) else float(obj)
+    if isinstance(obj, np.integer):
+        return int(obj)
+    return obj
+
+
+def save_json(obj, path: Path) -> None:
+    """Write ``obj`` as JSON; NaN/inf become ``null``."""
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(_to_jsonable(obj), f, indent=2)
+        f.write("\n")
+
+
+def savefig(fig, path: Path) -> None:
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig)

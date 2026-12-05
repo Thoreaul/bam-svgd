@@ -1,0 +1,8 @@
+# Exact versions used to generate the results in results/ (Python 3.13).
+# Older versions within the ranges in pyproject.toml also work; the original
+# Colab runs (Python 3.12) produced identical printed numbers.
+numpy==2.5.3
+scipy==1.18.1
+matplotlib==3.11.2
+scikit-learn==1.9.1
+pytest==9.1.1

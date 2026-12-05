@@ -1,0 +1,59 @@
+Smoke test, kappa = 100, seed 0
+method                        cov_err   mean_err   minor_sd/true   n_grads
+SVGD-vanilla                  0.004     0.010      1.086           5000
+SVGD-empirical-precond        0.079     0.018      2.851           5000
+BaM-alone                     0.159     0.024      0.953           5000
+BaM-SVGD                      0.025     0.019      0.969           5000
+
+Sweep: 4 methods x 4 kappas x 10 seeds
+kappa=    1.0 done (0.4s elapsed)
+kappa=   10.0 done (0.8s elapsed)
+kappa=  100.0 done (1.2s elapsed)
+   [diverged] SVGD-empirical-precond seed=0: FloatingPointError: particles contain NaN/Inf
+   [diverged] SVGD-empirical-precond seed=1: FloatingPointError: particles contain NaN/Inf
+   [diverged] SVGD-empirical-precond seed=2: LinAlgError: Singular matrix
+   [diverged] SVGD-empirical-precond seed=3: FloatingPointError: particles contain NaN/Inf
+   [diverged] SVGD-empirical-precond seed=4: FloatingPointError: particles contain NaN/Inf
+   [diverged] SVGD-empirical-precond seed=5: FloatingPointError: particles contain NaN/Inf
+   [diverged] SVGD-empirical-precond seed=6: FloatingPointError: particles contain NaN/Inf
+   [diverged] SVGD-empirical-precond seed=7: LinAlgError: Singular matrix
+   [diverged] SVGD-empirical-precond seed=8: FloatingPointError: particles contain NaN/Inf
+   [diverged] SVGD-empirical-precond seed=9: FloatingPointError: particles contain NaN/Inf
+kappa= 1000.0 done (1.5s elapsed)
+
+ kappa  method                       cov_err (med, IQR)        div %    minor_sd/true
+----------------------------------------------------------------------------------------------------
+     1  SVGD-vanilla                 0.121  (IQR 0.048)           0%            0.963
+     1  SVGD-empirical-precond       0.107  (IQR 0.046)           0%            0.968
+     1  BaM-alone                    0.147  (IQR 0.059)           0%            0.967
+     1  BaM-SVGD                     0.157  (IQR 0.037)           0%            0.984
+
+    10  SVGD-vanilla                 0.225  (IQR 0.082)           0%            1.641
+    10  SVGD-empirical-precond       0.257  (IQR 0.063)           0%            1.795
+    10  BaM-alone                    0.166  (IQR 0.077)           0%            0.946
+    10  BaM-SVGD                     0.120  (IQR 0.100)           0%            0.971
+
+   100  SVGD-vanilla                 0.113  (IQR 0.088)           0%            1.070
+   100  SVGD-empirical-precond       0.137  (IQR 0.050)           0%            2.751
+   100  BaM-alone                    0.160  (IQR 0.112)           0%            0.945
+   100  BaM-SVGD                     0.111  (IQR 0.127)           0%            0.970
+
+  1000  SVGD-vanilla                 diverged                   100%              -  
+  1000  SVGD-empirical-precond       diverged                   100%              -  
+  1000  BaM-alone                    0.156  (IQR 0.125)           0%            0.948
+  1000  BaM-SVGD                     0.112  (IQR 0.128)           0%            0.969
+
+H3: score evaluations needed to reach BaM-SVGD's final median cov error
+    (BaM-alone is measured on its iterate covariance Sigma_t, i.e. without
+     the 100-sample Monte Carlo error of its final particle set)
+
+   kappa     target (BaM-SVGD final)          vanilla     emp-precond       BaM-alone
+------------------------------------------------------------------------------------------
+       1                      0.1571                0               0               0  
+      10                      0.1201            never           never              20  
+     100                      0.1110             1300            3200              20  
+    1000                      0.1121            never           never              20  
+
+('never' = not reached within the 5000-evaluation budget; median over seeds that reached it.)
+
+Figures and metrics written to results/exp1

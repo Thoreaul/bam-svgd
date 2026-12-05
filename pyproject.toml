@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bamsvgd"
+version = "1.0.0"
+description = "Stein variational gradient descent preconditioned by Batch-and-Match variational inference"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Haoran Teng" }]
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "matplotlib>=3.7",
+    "scikit-learn>=1.3",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.4", "ruff>=0.4"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = [
+    "slow: re-runs a full experiment and compares against the published numbers",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "NPY"]
+ignore = [
+    "E501",  # line length is enforced by `ruff format`; long table-header strings are allowed
+    "E741",  # single-letter names (I, L) follow the paper's notation
+    "E731",  # small lambdas are used for kernels/scores in tests
+    "B905",  # zip(strict=) requires Python >= 3.10 semantics we do not rely on
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["bamsvgd", "_common"]
+
+[tool.ruff.lint.per-file-ignores]
+"experiments/*" = ["E402"]  # matplotlib backend must be set before pyplot import
+"tests/test_reproduction.py" = ["E402"]
