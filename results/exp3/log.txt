@@ -4,22 +4,22 @@ HMC reference loaded from results/exp3/hmc_reference.npz
 
 (a) matched budget of 35,000 score evaluations; mean ± std over 5 seeds
 
-method         tuned                  mean err (sd)   |log sd ratio|   log sd ratio         test acc     test log-lik
-SVGD           step=0.001             49.077 ± 1.676     0.847 ± 0.004        +0.844    0.7107 ± 0.0047   -0.5662 ± 0.0026
-SVGD-AdaGrad   step=0.03              45.137 ± 2.529     0.516 ± 0.016        +0.261    0.7127 ± 0.0060   -0.5547 ± 0.0031
-Hessian-SVGD   step=0.3               57.611 ± 10.360     1.012 ± 0.078        +0.819    0.7395 ± 0.0032   -0.5414 ± 0.0042
-BaM-SVGD       lam=5, step=0.3         9.481 ± 0.952     0.593 ± 0.027        -0.593    0.7453 ± 0.0026   -0.5307 ± 0.0004
-BaM            lam=5                  17.930 ± 1.537     0.169 ± 0.024        +0.103    0.7455 ± 0.0053   -0.5337 ± 0.0018
-ADVI           lr=0.01                 8.995 ± 3.056     1.044 ± 0.022        -1.026    0.7448 ± 0.0028   -0.5307 ± 0.0007
-100 iid draws  (exact moments)         0.748             0.058                -0.001    0.7472           -0.5298
+method         tuned                        mean err (sd)   |log sd ratio|   log sd ratio         test acc     test log-lik
+SVGD           step=0.0001, bw=8            49.554 ± 9.632     1.209 ± 0.003        +1.207    0.7134 ± 0.0209   -0.5593 ± 0.0096
+SVGD-AdaGrad   step=0.03, bw=2              45.339 ± 2.445     0.876 ± 0.012        +0.828    0.7133 ± 0.0059   -0.5541 ± 0.0030
+Hessian-SVGD   step=0.03, bw=4              39.665 ± 2.541     1.285 ± 0.020        +1.281    0.7399 ± 0.0019   -0.5367 ± 0.0034
+BaM-SVGD       lam=5, step=0.1, bw=2         9.534 ± 1.027     0.166 ± 0.019        -0.150    0.7455 ± 0.0027   -0.5308 ± 0.0005
+BaM            lam=5                        17.930 ± 1.537     0.169 ± 0.024        +0.103    0.7455 ± 0.0053   -0.5337 ± 0.0018
+ADVI           lr=0.01                       8.995 ± 3.056     1.044 ± 0.022        -1.026    0.7448 ± 0.0028   -0.5307 ± 0.0007
+100 iid draws  (exact moments)               0.748             0.058                -0.001    0.7472           -0.5298
 
-(b) kernel bandwidth x [0.1, 1.0, 10.0, 100.0] at the tuned settings; mean over 5 seeds
+(b) kernel bandwidth x [0.1, 1.0, 10.0, 100.0] relative to each tuned bandwidth; mean over 5 seeds
 method                              x0.1                        x1                       x10                      x100
                      acc / mean err (sd)       acc / mean err (sd)       acc / mean err (sd)       acc / mean err (sd)
-SVGD                      0.6953 / 59.60            0.7107 / 49.08          0.6428 / 1244.06          0.6488 / 2462.83
-SVGD-AdaGrad              0.7114 / 45.54            0.7127 / 45.14            0.7102 / 51.18            0.7043 / 67.37
-Hessian-SVGD              0.7420 / 26.46            0.7395 / 57.61           0.7257 / 298.08           0.7185 / 629.48
-BaM-SVGD                  0.7436 / 11.01             0.7453 / 9.48            0.7373 / 65.91           0.7310 / 110.89
+SVGD                      0.6527 / 79.95            0.7134 / 49.55           0.6636 / 103.78            0.6896 / 93.23
+SVGD-AdaGrad              0.7114 / 45.54            0.7133 / 45.34            0.7082 / 55.56            0.7035 / 71.07
+Hessian-SVGD              0.7214 / 65.53            0.7399 / 39.67            0.7370 / 63.88            0.7358 / 83.88
+BaM-SVGD                  0.7422 / 14.12             0.7455 / 9.53            0.7446 / 35.38            0.7422 / 43.45
 
 (c) Gaussian warm-ups at 15,000 score evaluations, every setting reported (no selection)
 BaM  lambda=0.5     test acc 0.6756 ± 0.0157, test log-lik -0.6296, mean err 76.35 sd, |log sd ratio| 0.234
@@ -30,6 +30,6 @@ ADVI lr=0.001       test acc 0.7106 ± 0.0014, test log-lik -0.5557, mean err 45
 ADVI lr=0.01        test acc 0.7457 ± 0.0024, test log-lik -0.5310, mean err 9.29 sd, |log sd ratio| 1.050
 ADVI lr=0.1         test acc 0.7318 ± 0.0120, test log-lik -0.5424, mean err 27.08 sd, |log sd ratio| 1.307
 
-elapsed 117s
+elapsed 370s
 
 Figures and metrics written to results/exp3

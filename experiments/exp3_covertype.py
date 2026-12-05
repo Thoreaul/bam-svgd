@@ -19,15 +19,17 @@ and returns 100 samples or particles:
   * BaM                  700 BaM steps (B = 50), then 100 iid samples
   * ADVI                 35,000 Adam steps (mean-field Gaussian), then 100 iid samples
 
-Tuning. Every hyper-parameter (step size, BaM's lambda, ADVI's learning rate)
-is chosen on a grid by the mean validation log-likelihood over 3 tuning seeds;
+Tuning. Every hyper-parameter (step size, kernel bandwidth multiplier c in
+{1/8, 1/4, 1/2, 1, 2, 4, 8} on the median heuristic, BaM's lambda, ADVI's learning rate) is
+chosen jointly on a grid by the mean validation log-likelihood over 3 tuning seeds;
 results are reported on the test set and against the HMC reference over 5
 evaluation seeds. All SVGD variants share one implementation and kernel
 convention.
 
 Metrics (against the HMC reference mean m and covariance S):
   * mean error      ||S^{-1/2}(mean - m)||, in posterior standard deviations
-  * sd error        average over coordinates of |log(sd_j / sd_ref_j)|
+  * sd error        average over coordinates of |log(sd_j / sd_ref_j)|, and the
+                    signed average of log(sd_j / sd_ref_j) (negative = too narrow)
   * test accuracy and test log-likelihood of the posterior predictive
 
 Usage:
@@ -84,12 +86,25 @@ JITTER = 1e-6
 SPLIT_SEED = 2026
 TUNE_SEEDS = [100, 101, 102]
 EVAL_SEEDS = [0, 1, 2, 3, 4]
+BANDWIDTH_GRID = [
+    0.125,
+    0.25,
+    0.5,
+    1.0,
+    2.0,
+    4.0,
+    8.0,
+]  # multiplier on the median-heuristic bandwidth, tuned
 
 GRIDS = {
-    "SVGD": {"step": [1e-4, 3e-4, 1e-3, 3e-3, 1e-2]},
-    "SVGD-AdaGrad": {"step": [1e-3, 3e-3, 1e-2, 3e-2, 0.1]},
-    "Hessian-SVGD": {"step": [0.01, 0.03, 0.1, 0.3, 1.0]},
-    "BaM-SVGD": {"lam": [1.0, 5.0, 50.0], "step": [0.01, 0.03, 0.1, 0.3, 1.0]},
+    "SVGD": {"step": [1e-4, 3e-4, 1e-3, 3e-3, 1e-2], "bw": BANDWIDTH_GRID},
+    "SVGD-AdaGrad": {"step": [1e-3, 3e-3, 1e-2, 3e-2, 0.1], "bw": BANDWIDTH_GRID},
+    "Hessian-SVGD": {"step": [0.01, 0.03, 0.1, 0.3, 1.0], "bw": BANDWIDTH_GRID},
+    "BaM-SVGD": {
+        "lam": [1.0, 5.0, 50.0],
+        "step": [0.01, 0.03, 0.1, 0.3, 1.0],
+        "bw": BANDWIDTH_GRID,
+    },
     "BaM": {"lam": [0.5, 1.0, 5.0, 50.0]},
     "ADVI": {"lr": [1e-3, 3e-3, 1e-2, 3e-2, 0.1]},
 }
@@ -186,7 +201,9 @@ class Problem:
         return blr_score(self.X, self.y, ALPHA, SCORE_BATCH, np.random.default_rng(seed + offset))
 
     def run(self, method, seed, hp, bandwidth_mult=1.0):
+        """``bandwidth_mult`` multiplies the tuned bandwidth multiplier ``hp["bw"]``."""
         d, eye = self.d, np.eye(self.d)
+        bandwidth_mult = bandwidth_mult * hp.get("bw", 1.0)
         X0 = np.random.default_rng(seed + 1).standard_normal((N_PARTICLES, d))
         if method in ("SVGD", "SVGD-AdaGrad"):
             return run_preconditioned_svgd(
@@ -336,7 +353,7 @@ def main(data_path=None, out_override=None, recompute_reference=False):
         print(
             f"\n(a) matched budget of {BUDGET:,} score evaluations; mean ± std over {len(EVAL_SEEDS)} seeds\n"
         )
-        hdr = f"{'method':<14s} {'tuned':<20s} {'mean err (sd)':>15s} {'|log sd ratio|':>16s} {'log sd ratio':>14s} {'test acc':>16s} {'test log-lik':>16s}"
+        hdr = f"{'method':<14s} {'tuned':<26s} {'mean err (sd)':>15s} {'|log sd ratio|':>16s} {'log sd ratio':>14s} {'test acc':>16s} {'test log-lik':>16s}"
         print(hdr)
         main_res, tuned = {}, {}
         for m in METHODS:
@@ -350,14 +367,14 @@ def main(data_path=None, out_override=None, recompute_reference=False):
             main_res[m] = {"hyperparameters": hp, "per_seed": rows, "mean_std": agg}
             hps = ", ".join(f"{k}={v:g}" for k, v in hp.items())
             print(
-                f"{m:<14s} {hps:<20s} {agg['mean_err_sd'][0]:>8.3f} ± {agg['mean_err_sd'][1]:.3f}"
+                f"{m:<14s} {hps:<26s} {agg['mean_err_sd'][0]:>8.3f} ± {agg['mean_err_sd'][1]:.3f}"
                 f" {agg['sd_log_err'][0]:>9.3f} ± {agg['sd_log_err'][1]:.3f}"
                 f" {agg['sd_log_bias'][0]:>+13.3f}"
                 f" {agg['test_acc'][0]:>9.4f} ± {agg['test_acc'][1]:.4f}"
                 f" {agg['test_ll'][0]:>9.4f} ± {agg['test_ll'][1]:.4f}"
             )
         print(
-            f"{'100 iid draws':<14s} {'(exact moments)':<20s} {floor['mean_err_sd']:>8.3f}        "
+            f"{'100 iid draws':<14s} {'(exact moments)':<26s} {floor['mean_err_sd']:>8.3f}        "
             f" {floor['sd_log_err']:>9.3f}         {floor['sd_log_bias']:>+13.3f} {floor['test_acc']:>9.4f}         {floor['test_ll']:>9.4f}"
         )
         summary["main"] = main_res
@@ -365,7 +382,7 @@ def main(data_path=None, out_override=None, recompute_reference=False):
         # ---------------- (b) bandwidth sensitivity ----------------
         kernel_methods = ["SVGD", "SVGD-AdaGrad", "Hessian-SVGD", "BaM-SVGD"]
         print(
-            f"\n(b) kernel bandwidth x {BANDWIDTH_MULTS} at the tuned settings; mean over {len(EVAL_SEEDS)} seeds"
+            f"\n(b) kernel bandwidth x {BANDWIDTH_MULTS} relative to each tuned bandwidth; mean over {len(EVAL_SEEDS)} seeds"
         )
         print(f"{'method':<14s}" + "".join(f"{'x' + format(c, 'g'):>26s}" for c in BANDWIDTH_MULTS))
         print(f"{'':<14s}" + "".join(f"{'acc / mean err (sd)':>26s}" for _ in BANDWIDTH_MULTS))
@@ -478,13 +495,13 @@ def figure_bandwidth(bw, out):
     for ax in axes:
         ax.set_xticks(xs)
         ax.set_xticklabels([f"{c:g}" for c in BANDWIDTH_MULTS])
-        ax.set_xlabel(r"bandwidth multiplier $h / h_{\mathrm{med}}$")
+        ax.set_xlabel("bandwidth relative to the tuned bandwidth")
         ax.legend(fontsize=8)
     axes[0].set_ylabel("test accuracy")
     axes[1].set_ylabel("posterior-mean error (posterior sds)")
     axes[1].set_yscale("log")
     fig.suptitle(
-        "Figure 3b: kernel-bandwidth sensitivity at the tuned step sizes (mean over 5 seeds)",
+        "Figure 3b: kernel-bandwidth sensitivity around the tuned settings (mean over 5 seeds)",
         y=1.02,
     )
     fig.tight_layout()

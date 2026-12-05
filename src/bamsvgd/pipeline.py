@@ -64,6 +64,7 @@ def bam_svgd(
     metric_jitter: float = 0.0,
     bandwidth_mult: float = 1.0,
     kernel_width_factor: float = 1.0,
+    bam_mu0: np.ndarray | None = None,
     record_bam_history: bool = False,
     callback: Callback | None = None,
 ) -> BaMSVGDResult:
@@ -90,6 +91,8 @@ def bam_svgd(
         metric_jitter: Ridge added to Sigma* before inverting it for the kernel.
         bandwidth_mult: Multiplier on the Mahalanobis median-heuristic bandwidth.
         kernel_width_factor: ``w`` in the kernel exponent (see :mod:`bamsvgd.kernels`).
+        bam_mu0: Initial mean of the BaM warm-up (default: the origin); its
+            initial covariance is the identity.
         record_bam_history: Store BaM iterates in ``result.bam``.
         callback: Optional ``callback(t, X)`` after each SVGD iteration.
 
@@ -98,7 +101,7 @@ def bam_svgd(
     """
     warmup = run_bam(
         score_fn,
-        np.zeros(dim),
+        np.zeros(dim) if bam_mu0 is None else np.asarray(bam_mu0, dtype=float),
         np.eye(dim),
         bam_iters,
         bam_batch_size,

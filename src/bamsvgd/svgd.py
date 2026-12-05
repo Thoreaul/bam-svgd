@@ -191,6 +191,7 @@ def run_empirical_precond_svgd(
     *,
     refresh_every: int = 5,
     reg: float = 1e-4,
+    bandwidth_mult: float = 1.0,
     width_factor: float = 1.0,
     callback: Callback | None = None,
 ) -> np.ndarray:
@@ -207,6 +208,7 @@ def run_empirical_precond_svgd(
         step_size: Constant step size.
         refresh_every: Refresh period of the empirical covariance.
         reg: Ridge added to the empirical covariance.
+        bandwidth_mult: Multiplier applied to the median-heuristic bandwidth.
         width_factor: ``w`` in the kernel exponent.
         callback: Optional ``callback(t, X)`` invoked after each iteration.
 
@@ -226,7 +228,7 @@ def run_empirical_precond_svgd(
             P = _biased_cov(X) + reg * np.eye(d)
             A_inv = np.linalg.inv(P)
         scores = score_fn(X)
-        h = median_heuristic_mahalanobis(X, A_inv)
+        h = median_heuristic_mahalanobis(X, A_inv) * bandwidth_mult
         phi = svgd_direction_mahalanobis(X, scores, h, A_inv, width_factor)
         X = X + step_size * (phi @ P)
         if callback is not None:

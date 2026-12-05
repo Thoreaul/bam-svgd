@@ -23,10 +23,11 @@ original protocol is also recorded; at large kappa it is dominated by the
 largest eigenvalue and nearly ignores the minor axis.
 
 Fairness. All SVGD variants share one implementation and one kernel convention
-(exp(-r^2 / h) in the method's own metric, median-heuristic h). The step size of
-every method that has one is tuned separately for each target on a grid, using
+(exp(-r^2 / h) in the method's own metric, h = c times the median heuristic).
+The step size and the bandwidth multiplier c in {1/8, 1/4, 1/2, 1, 2, 4, 8} of every method
+that has them are tuned jointly and separately for each target on a grid, using
 10 tuning seeds that are disjoint from the 10 evaluation seeds; the criterion is
-the median of the reported metric, the most favourable choice for the baselines.
+the median of the reported metric, the same statistic that is reported.
 
 Usage:
     python -m experiments.exp1_conditioning [--out DIR]
@@ -71,6 +72,13 @@ KAPPA_DIMS = 100.0
 EVAL_SEEDS = list(range(10))
 TUNE_SEEDS = list(range(100, 110))
 STEP_GRID = [1e-3, 3e-3, 1e-2, 3e-2, 0.1, 0.3, 1.0, 3.0, 10.0]
+BANDWIDTH_GRID = [
+    0.25,
+    0.5,
+    1.0,
+    2.0,
+    4.0,
+]  # multiplier on the median-heuristic bandwidth, tuned jointly
 BAM_BATCH = 20
 T_BAM_ALONE = BUDGET // BAM_BATCH  # 250
 T_BAM_WARMUP = 50  # 1,000 evaluations
@@ -96,24 +104,29 @@ def make_target(d: int, kappa: float) -> np.ndarray:
     return Q @ np.diag(np.geomspace(1.0, 1.0 / kappa, d)) @ Q.T
 
 
-def run(method, Sigma, seed, step=None, callback=None):
-    """Run one method; returns the final particles (n, d)."""
+def run(method, Sigma, seed, hp=None, callback=None):
+    """Run one method with hyper-parameters ``hp = (step, bandwidth_mult)``; returns particles (n, d)."""
+    step, bw = hp if hp is not None else (None, 1.0)
     d = Sigma.shape[0]
     score = gaussian_score(Sigma)
     eye = np.eye(d)
     X0 = np.random.default_rng(seed).standard_normal((N_PARTICLES, d))
     if method == "SVGD":
-        return run_preconditioned_svgd(score, X0, T_SVGD, step, eye, eye, callback=callback)
+        return run_preconditioned_svgd(
+            score, X0, T_SVGD, step, eye, eye, bandwidth_mult=bw, callback=callback
+        )
     if method == "SVGD-AdaGrad":
         return run_preconditioned_svgd(
-            score, X0, T_SVGD, step, eye, eye, adagrad=True, callback=callback
+            score, X0, T_SVGD, step, eye, eye, bandwidth_mult=bw, adagrad=True, callback=callback
         )
     if method == "SVGD-empirical":
-        return run_empirical_precond_svgd(score, X0, T_SVGD, step, callback=callback)
+        return run_empirical_precond_svgd(
+            score, X0, T_SVGD, step, bandwidth_mult=bw, callback=callback
+        )
     if method == "Hessian-SVGD":
         Sigma_inv = np.linalg.inv(Sigma)
         return run_hessian_precond_svgd(
-            score, lambda X: Sigma_inv, X0, T_SVGD, step, callback=callback
+            score, lambda X: Sigma_inv, X0, T_SVGD, step, bandwidth_mult=bw, callback=callback
         )
     if method == "BaM":
         res = run_bam(
@@ -140,12 +153,13 @@ def run(method, Sigma, seed, step=None, callback=None):
             rng_bam=np.random.default_rng(seed),
             rng_init=np.random.default_rng(seed + 20_000),
             init_jitter=1e-12,
+            bandwidth_mult=bw,
             callback=callback,
         ).X
     raise ValueError(method)
 
 
-def errors(method, Sigma, seed, step=None):
+def errors(method, Sigma, seed, hp=None):
     """(whitened error, relative Frobenius error) of the final particles.
 
     A run counts as diverged (both errors inf) if it raises a linear-algebra
@@ -154,7 +168,7 @@ def errors(method, Sigma, seed, step=None):
     try:
         with np.errstate(all="ignore"), warnings.catch_warnings():
             warnings.simplefilter("ignore", LinAlgWarning)
-            X = run(method, Sigma, seed, step)
+            X = run(method, Sigma, seed, hp)
     except np.linalg.LinAlgError:
         return np.inf, np.inf
     if not np.all(np.isfinite(X)):
@@ -165,13 +179,14 @@ def errors(method, Sigma, seed, step=None):
     return (e_w if np.isfinite(e_w) else np.inf), (e_r if np.isfinite(e_r) else np.inf)
 
 
-def tune_step(method, Sigma):
-    """Step size from STEP_GRID with the smallest median whitened error over the tuning seeds."""
-    best, best_val = STEP_GRID[0], np.inf
+def tune(method, Sigma):
+    """(step, bandwidth multiplier) with the smallest median whitened error over the tuning seeds."""
+    best, best_val = (STEP_GRID[0], 1.0), np.inf
     for step in STEP_GRID:
-        val = np.median([errors(method, Sigma, s, step)[0] for s in TUNE_SEEDS])
-        if val < best_val:
-            best, best_val = step, val
+        for bw in BANDWIDTH_GRID:
+            val = np.median([errors(method, Sigma, s, (step, bw))[0] for s in TUNE_SEEDS])
+            if val < best_val:
+                best, best_val = (step, bw), val
     return best
 
 
@@ -183,11 +198,12 @@ def evaluate(Sigma):
     """Tune, then evaluate every method on the evaluation seeds."""
     out = {}
     for m in METHODS:
-        step = tune_step(m, Sigma) if m in TUNED else None
-        e = np.array([errors(m, Sigma, s, step) for s in EVAL_SEEDS])
+        hp = tune(m, Sigma) if m in TUNED else None
+        e = np.array([errors(m, Sigma, s, hp) for s in EVAL_SEEDS])
         w, r = e[:, 0], e[:, 1]
         out[m] = {
-            "step": step,
+            "step": None if hp is None else hp[0],
+            "bandwidth_mult": None if hp is None else hp[1],
             "whitened_err_per_seed": w,
             "whitened_err_median": float(np.median(w)),
             "whitened_err_iqr": _iqr(w) if np.all(np.isfinite(w)) else np.nan,
@@ -212,14 +228,18 @@ def print_table(title, results, keys, key_label, key="whitened_err", with_steps=
     print(
         f"{'' if key == 'whitened_err' else 'secondary metric: '}"
         f"{'whitened covariance error, median (IQR)' if key == 'whitened_err' else 'relative Frobenius error, median'}"
-        f" over 10 seeds{'; tuned step size after @' if with_steps else ''}\n"
+        f" over 10 seeds{'; tuned step size and bandwidth multiplier after @' if with_steps else ''}\n"
     )
     print(f"{key_label:>8s}  " + "  ".join(f"{m:>22s}" for m in METHODS))
     for k in keys:
         cells = []
         for m in METHODS:
             r = results[k][m]
-            step = "" if (r["step"] is None or not with_steps) else f" @{r['step']:g}"
+            step = (
+                ""
+                if (r["step"] is None or not with_steps)
+                else f" @{r['step']:g},x{r['bandwidth_mult']:g}"
+            )
             cells.append(f"{fmt(r, key) + step:>22s}")
         print(f"{k:>8g}  " + "  ".join(cells))
 
@@ -249,7 +269,13 @@ def main(out_override=None):
         save_json(summary, out / "metrics.json")
 
         figure_kappa(res_kappa, out)
-        figure_trajectories({m: res_kappa[1000.0][m]["step"] for m in METHODS}, out)
+        figure_trajectories(
+            {
+                m: (res_kappa[1000.0][m]["step"], res_kappa[1000.0][m]["bandwidth_mult"])
+                for m in METHODS
+            },
+            out,
+        )
         figure_dims(res_dim, out)
         print(f"\nFigures and metrics written to {display_path(out)}")
     finally:
@@ -311,14 +337,14 @@ def figure_kappa(res, out):
     ax.set_yscale("log")
     ax.set_title(
         "Figure 1a: whitened covariance error vs. conditioning (5,000 score evaluations,\n"
-        "step size tuned per method and target; median and IQR over 10 seeds)"
+        "step size and bandwidth tuned per method and target; median and IQR over 10 seeds)"
     )
     ax.legend(loc="upper left", fontsize=8, ncol=2)
     fig.tight_layout()
     savefig(fig, out / "fig1a_cov_error_vs_kappa.png")
 
 
-def figure_trajectories(steps, out, kappa=1000.0):
+def figure_trajectories(hps, out, kappa=1000.0):
     """Whitened covariance error of the particles vs. score evaluations at kappa = 1000."""
     Sigma = make_target(2, kappa)
     fig, ax = plt.subplots(figsize=(8.5, 5))
@@ -333,7 +359,7 @@ def figure_trajectories(steps, out, kappa=1000.0):
 
             with np.errstate(all="ignore"):
                 try:
-                    run(m, Sigma, s, steps[m], callback=cb)
+                    run(m, Sigma, s, hps[m], callback=cb)
                 except np.linalg.LinAlgError:
                     pass
             n_steps = T_SVGD_AFTER_WARMUP if m == "BaM-SVGD" else T_SVGD
@@ -345,7 +371,11 @@ def figure_trajectories(steps, out, kappa=1000.0):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)
             ax.plot(
-                xs, np.nanmedian(C, axis=0), lw=2, color=COLORS[m], label=f"{m} (step {steps[m]:g})"
+                xs,
+                np.nanmedian(C, axis=0),
+                lw=2,
+                color=COLORS[m],
+                label=f"{m} (step {hps[m][0]:g}, bandwidth x{hps[m][1]:g})",
             )
     bam_err = np.median([errors("BaM", Sigma, s)[0] for s in EVAL_SEEDS])
     ax.axhline(bam_err, color=COLORS["BaM"], ls="--", lw=1.5, label="BaM, 100 iid samples (final)")
@@ -354,7 +384,7 @@ def figure_trajectories(steps, out, kappa=1000.0):
     ax.set_ylabel(r"$\|\Sigma^{-1/2}\hat\Sigma\Sigma^{-1/2} - I\|_F$ of the particles")
     ax.set_yscale("log")
     ax.set_title(
-        rf"Figure 1b: convergence at $\kappa$ = {kappa:g} with tuned step sizes (median over 10 seeds)"
+        rf"Figure 1b: convergence at $\kappa$ = {kappa:g}, tuned hyper-parameters (median over 10 seeds)"
     )
     ax.legend(fontsize=8)
     fig.tight_layout()

@@ -22,5 +22,8 @@ jobs:
       - name: Download Covertype (Experiment 3)
         run: python scripts/download_data.py
         continue-on-error: true  # if the LIBSVM server is unreachable, the Exp. 3 test is skipped
-      - name: Unit tests and full reproduction of all reported numbers
-        run: pytest
+      - name: Unit tests
+        run: pytest -m "not slow"
+      - name: Full reproduction of all reported numbers (about 25 minutes)
+        if: matrix.python-version == '3.12'
+        run: pytest -m slow

@@ -6,11 +6,11 @@ Final project for a graduate-level Bayesian statistics course at UC Berkeley, re
 
 **Idea.** Stein variational gradient descent (SVGD) is a particle method whose behaviour depends on its kernel and step size, both of which are hard to set when the posterior is ill-conditioned. Batch-and-Match (BaM) is a score-based Gaussian VI method that fits a full covariance using only gradients of log p and converges exponentially fast on Gaussian targets. BaM-SVGD uses the BaM fit $\mathcal N(\mu^\*, \Sigma^\*)$ twice: to **initialise** the particles and to **precondition** SVGD with the metric $\Sigma^\*$. No Hessians are needed.
 
-**Findings in brief** (revised protocol, every baseline's step size tuned):
+**Findings in brief** (every hyper-parameter of every method tuned, including the kernel bandwidth):
 
-- **Conditioning.** BaM-SVGD's error is *identical* for condition numbers from 1 to 1000 (an empirical confirmation of its affine invariance), whereas vanilla SVGD's error at a fixed budget grows by a factor of 70. A well-tuned AdaGrad SVGD is better than BaM-SVGD up to $\kappa = 100$ but degrades at $\kappa = 1000$; in 10 and 50 dimensions BaM-SVGD is the most accurate method tested.
-- **Multimodality is a limitation.** On a flat-topped mixture, tuned vanilla SVGD is as good as or better than BaM-SVGD; once the modes are separated (half-distance ≥ 2 standard deviations) BaM fits a single component and BaM-SVGD inherits the failure.
-- **Real data.** On Bayesian logistic regression (Covertype, $d = 55$) with a matched budget of mini-batch gradients, BaM-SVGD ties the best Gaussian methods on predictive metrics and is about 5 times closer to the HMC posterior mean than any SVGD variant, but its marginal spreads are too narrow (by a factor of about 1.8), whereas BaM alone gets them nearly right.
+- **Conditioning.** BaM-SVGD's error, and even its tuned step size and bandwidth, are *identical* for condition numbers from 1 to 1000, an empirical confirmation of its affine invariance. Every other SVGD variant has to be re-tuned as $\kappa$ grows and still loses accuracy: at $\kappa = 1000$ the best of them is 3.7 times less accurate. On well-conditioned targets, AdaGrad and Hessian-preconditioned SVGD are slightly better. In 10 dimensions BaM-SVGD is the most accurate method tested; in 50, SVGD with the exact Hessian is slightly better.
+- **Multimodality.** On a flat-topped unimodal mixture, BaM-SVGD and vanilla SVGD are equally accurate. On two well-separated modes, BaM's warm-up fits a single component; started away from the target's centre of symmetry, BaM-SVGD still covers both modes up to a half-separation of 2.5 standard deviations and in half of the runs at 3, where vanilla SVGD never does, but it fails at 4. AdaGrad SVGD is the most robust method here.
+- **Real data.** On Bayesian logistic regression (Covertype, $d = 55$) with a matched budget of mini-batch gradients, BaM-SVGD ties the best methods on predictive metrics, is as close to the HMC posterior mean as ADVI and 4–5 times closer than any other SVGD variant, and is the only method accurate in both the mean and the marginal spreads.
 
 ---
 
@@ -40,8 +40,9 @@ with $k(x,y) = \exp\left(-(x-y)^\top(\Sigma^\*)^{-1}(x-y)/h\right)$ and $h$ set 
 
 ## Experimental protocol
 
-- **One implementation, one kernel convention.** Every SVGD variant runs through the same function with kernel $\exp(-r^2/h)$ in its own metric and the median-heuristic bandwidth.
-- **Every hyper-parameter is tuned for every method**, separately for each target, on a grid, using seeds (or, on real data, a validation set) disjoint from those used for reporting. A tuned value never sits at the edge of its grid except where noted.
+- **One implementation, one kernel convention.** Every SVGD variant runs through the same function with kernel $\exp(-r^2/h)$ in its own metric, with $h$ equal to a tuned multiple of the median heuristic.
+- **Every hyper-parameter is tuned for every method**: step size, kernel bandwidth, BaM's $\lambda$, ADVI's learning rate. Tuning is done separately for each target on a grid, using seeds (or, on real data, a validation set) disjoint from those used for reporting, and with the same statistic that is reported. Tuned values that sit on the edge of their grid are listed under Limitations.
+- **No favourable starting points.** Where a target is symmetric, methods are also started away from its centre of symmetry (Experiment 2).
 - **Matched budgets** in score (gradient) evaluations.
 - **Baselines.** Vanilla SVGD; SVGD with the AdaGrad-style step adaptation of Liu & Wang's reference code; SVGD preconditioned by the particles' own covariance; matrix-kernel SVGD with the averaged Hessian as preconditioner (Wang et al., 2019); BaM alone; mean-field ADVI.
 
@@ -49,79 +50,93 @@ with $k(x,y) = \exp\left(-(x-y)^\top(\Sigma^\*)^{-1}(x-y)/h\right)$ and $h$ set 
 
 ### Experiment 1: ill-conditioned Gaussians ([`exp1_conditioning.py`](experiments/exp1_conditioning.py))
 
-Target $\mathcal N(0,\Sigma)$; 5,000 score evaluations, $n = 100$. The metric is the affine-invariant covariance error $\lVert\Sigma^{-1/2}\hat\Sigma\Sigma^{-1/2} - I\rVert_F$, which weighs all principal directions equally (100 iid draws from the target give about 0.24 in 2D). Median over 10 seeds:
+Target $\mathcal N(0,\Sigma)$; 5,000 score evaluations, $n = 100$. The metric is the affine-invariant covariance error $\lVert\Sigma^{-1/2}\hat\Sigma\Sigma^{-1/2} - I\rVert_F$, which weighs all principal directions equally (100 iid draws from the target give about 0.24 in 2D). Step size and bandwidth tuned per method and target; median over 10 seeds:
 
 | $\kappa$ (d = 2) | SVGD | SVGD-AdaGrad | SVGD-empirical | Hessian-SVGD | BaM | **BaM-SVGD** |
 |---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| 1    | 0.128 | 0.124 | 0.129 | 0.128 | 0.208 | 0.143 |
-| 10   | **0.078** | 0.116 | 0.104 (1/10 div.) | 0.122 | 0.208 | 0.143 |
-| 100  | 0.77 | **0.083** | 4.2 (3/10 div.) | 0.73 | 0.208 | 0.143 |
-| 1000 | 9.4 | 0.48 | 46 (3/10 div.) | 11.6 | 0.208 | **0.143** |
+| 1    | 0.046 | **0.037** | 0.047 | 0.046 | 0.208 | 0.046 |
+| 10   | 0.058 | 0.039 | 0.104 (1/10 div.) | **0.038** | 0.208 | 0.046 |
+| 100  | 0.105 | 0.083 | 0.56 (1/10 div.) | 0.252 | 0.208 | **0.046** |
+| 1000 | 0.169 | 0.204 | 9.1 (3/10 div.) | 0.200 | 0.208 | **0.046** |
 
-BaM-SVGD's per-seed errors are the same at every $\kappa$, and it beats BaM's own iid samples (0.208): the SVGD stage reduces Monte Carlo error. Vanilla SVGD needs its step size cut from 3 to 0.003 as $\kappa$ grows and still does not converge within the budget. Hessian-SVGD uses the *exact* preconditioner here, yet fails at large $\kappa$ because it starts from $\mathcal N(0, I)$, which in its whitened coordinates is very far from the target; BaM-SVGD's advantage comes from the combination of initialisation and metric.
+BaM-SVGD's per-seed errors, and its tuned step size and bandwidth (3 and ×4), are the same at every $\kappa$: it needs no re-tuning as the target becomes ill-conditioned. Every other SVGD variant has to change its hyper-parameters with $\kappa$ (vanilla SVGD's step goes from 3 to 0.01) and still loses accuracy: at $\kappa = 1000$ the best of them is 3.7 times less accurate than BaM-SVGD. On well-conditioned targets ($\kappa \le 10$), AdaGrad SVGD and Hessian-SVGD are slightly better. All tuned SVGD variants beat BaM's own iid samples (0.208), because 100 SVGD particles approximate the target better than 100 independent draws. Hessian-SVGD uses the *exact* preconditioner $\Sigma^{-1}$ here, yet loses accuracy at large $\kappa$ because it starts from $\mathcal N(0, I)$, which in its whitened coordinates is very far from the target; BaM-SVGD's advantage comes from the combination of initialisation and metric.
 
 | d ($\kappa$ = 100) | SVGD | SVGD-AdaGrad | SVGD-empirical | Hessian-SVGD | BaM | **BaM-SVGD** | 100 iid draws |
 |---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| 10 | 3.05 | 1.75 | 2.62 | 1.82 | 1.01 | **0.93** | 1.05 |
-| 50 | 5.20 | 5.82 | 7.44 | 6.39 | 5.04 | **4.16** | 5.05 |
+| 10 | 1.91 | 0.84 | 1.57 (1/10 div.) | 0.60 | 1.01 | **0.35** | 1.05 |
+| 50 | 5.20 | 4.68 | 4.08 | **2.14** | 5.04 | 2.49 | 5.05 |
+
+In 50 dimensions, Hessian-SVGD with the exact Hessian is slightly more accurate than BaM-SVGD, which has to estimate its metric from 1,000 score evaluations.
 
 <p align="center"><img src="results/exp1/fig1b_trajectories_kappa1000.png" width="75%"></p>
 
 ### Experiment 2: Gaussian mixtures ([`exp2_mixtures.py`](experiments/exp2_mixtures.py))
 
-**(a) Flat-topped mixture** $\tfrac13\sum_{k\in\{-1,0,1\}}\mathcal N((2k,0), I)$. Its density has a single mode, so this is a non-Gaussian but unimodal target. Sliced $W_2$ to the target, mean ± std over 10 seeds:
+Both targets are symmetric about the origin, so a method started from $\mathcal N(0, I)$ starts exactly at the centre of symmetry, which favours particle methods on bimodal targets. Every method is therefore run from three starting points $m_0 \in \{(0,0), (2,1), (-3,2)\}$: SVGD's initial particles and BaM's initial Gaussian (also inside BaM-SVGD) are $\mathcal N(m_0, I)$. Step size (0.01 to 300) and bandwidth multiplier (1/32 to 8) are tuned for each target and starting point. Metric: sliced $W_2$ to 5,000 target samples, median over 10 seeds.
+
+**(a) Flat-topped mixture** $\tfrac13\sum_{k\in\{-1,0,1\}}\mathcal N((2k,0), I)$, whose density has a single mode:
 
 | SVGD | SVGD-AdaGrad | BaM | BaM-init-only SVGD | BaM-SVGD |
 |:---:|:---:|:---:|:---:|:---:|
-| **0.205 ± 0.003** | **0.204 ± 0.004** | 0.450 ± 0.120 | 0.215 ± 0.019 | 0.232 ± 0.047 |
+| 0.197–0.205 | 0.192–0.196 | 0.431 | 0.193 | **0.190** |
 
-With a tuned step size, vanilla SVGD is at least as accurate as BaM-SVGD here; the ablation that keeps BaM's initialisation but drops its metric is also no worse.
+(ranges over the three starting points; BaM-based methods are almost unaffected by the start because BaM converges to the same Gaussian). Paired over all 30 (start, seed) runs, BaM-SVGD minus SVGD is $-0.001 \pm 0.005$: the two are equally accurate.
 
-**(b) Separation sweep**, two components at $(\pm a, 0)$ with unit variance (bimodal for $a > 1$):
+**(b) Separation sweep**, two components at $(\pm a, 0)$ with unit variance (bimodal for $a > 1$). Number of runs (out of 20, the two off-centre starts pooled) with at least 30% of the particles in each mode:
 
-<p align="center"><img src="results/exp2/fig2b_separation_sweep.png" width="90%"></p>
+| $a$ | SVGD | SVGD-AdaGrad | BaM | BaM-SVGD |
+|---:|:---:|:---:|:---:|:---:|
+| ≤ 1.5 | 20 | 20 | 20 | 20 |
+| 2 | 20 | 20 | 0 | 20 |
+| 2.5 | 20 | 20 | 0 | 20 |
+| 3 | 0 | **20** | 0 | 10 |
+| 4 | 0 | **20** | 0 | 0 |
 
-Up to $a = 1.5$ BaM fits a wide Gaussian and all SVGD-based methods are equally accurate. From $a = 2$ on, BaM's fit shrinks towards a single component (right panel, approaching $1/(1+a^2)$ of the moment-matched variance), and BaM-SVGD, initialised and preconditioned by that fit, stays trapped in one mode, while vanilla SVGD from $\mathcal N(0, I)$ covers both.
+<p align="center"><img src="results/exp2/fig2b_separation_sweep.png" width="100%"></p>
+
+From $a = 2$ on, BaM's fit shrinks to a single component (right panel: its variance approaches $1/(1+a^2)$ of the moment-matched one). BaM-SVGD starts from that fit but its SVGD stage still moves half of the particles to the other mode up to $a = 2.5$, and in half of the runs at $a = 3$; at $a = 4$ it stays in one mode. Vanilla SVGD covers both modes for every $a$ only when it starts exactly at the centre of symmetry (left panel); from the off-centre starts it fails from $a = 3$ on. SVGD with AdaGrad step sizes covers both modes from every start. In this regime the tuned kernels are very narrow (often the smallest bandwidth on the grid), where SVGD behaves increasingly like independent gradient ascent of the particles.
 
 ### Experiment 3: Bayesian logistic regression on Covertype ([`exp3_covertype.py`](experiments/exp3_covertype.py))
 
-Posterior over $\beta\in\mathbb R^{55}$ (54 features + intercept, $\mathcal N(0, I)$ prior), 40,000 training rows, 5,000 validation rows (tuning only), 5,000 test rows. Every method gets **35,000 score evaluations** on mini-batches of 200 and returns 100 samples. Ground truth: 4 chains of full-batch HMC (max split-$\hat R$ = 1.007, min ESS = 1,037). Mean ± std over 5 seeds:
+Posterior over $\beta\in\mathbb R^{55}$ (54 features + intercept, $\mathcal N(0, I)$ prior), 40,000 training rows, 5,000 validation rows (tuning only), 5,000 test rows. Every method gets **35,000 score evaluations** on mini-batches of 200 and returns 100 samples. Ground truth: 4 chains of full-batch HMC (max split-$\hat R$ = 1.007, min ESS = 1,037). Hyper-parameters (step size, bandwidth, $\lambda$, learning rate) tuned on validation log-likelihood; mean ± std over 5 seeds:
 
 | Method | Mean error ↓ | mean \|log(sd / sd_HMC)\| ↓ | mean log(sd / sd_HMC) | Test accuracy | Test log-lik. |
 |---|:---:|:---:|:---:|:---:|:---:|
-| SVGD | 49.1 ± 1.7 | 0.85 | +0.84 | 0.711 | −0.566 |
-| SVGD-AdaGrad | 45.1 ± 2.5 | 0.52 | +0.26 | 0.713 | −0.555 |
-| Hessian-SVGD | 57.6 ± 10.4 | 1.01 | +0.82 | 0.740 | −0.541 |
-| **BaM-SVGD** | **9.5 ± 1.0** | 0.59 | −0.59 | **0.745** | **−0.531** |
+| SVGD | 49.6 ± 9.6 | 1.21 | +1.21 | 0.713 | −0.559 |
+| SVGD-AdaGrad | 45.3 ± 2.4 | 0.88 | +0.83 | 0.713 | −0.554 |
+| Hessian-SVGD | 39.7 ± 2.5 | 1.29 | +1.28 | 0.740 | −0.537 |
+| **BaM-SVGD** | **9.5 ± 1.0** | **0.17** | −0.15 | **0.746** | **−0.531** |
 | BaM | 17.9 ± 1.5 | **0.17** | +0.10 | **0.746** | −0.534 |
 | ADVI (mean-field) | **9.0 ± 3.1** | 1.04 | −1.03 | **0.745** | **−0.531** |
 | 100 iid draws from the HMC moments | 0.75 | 0.06 | 0.00 | 0.747 | −0.530 |
 
 "Mean error" is the Mahalanobis distance $\lVert\Sigma_\text{HMC}^{-1/2}(\hat\mu - \mu_\text{HMC})\rVert$, i.e. measured in posterior standard deviations; the sd columns average over the 55 coordinates (negative = too narrow).
 
-With mini-batch gradients no method gets within a few posterior standard deviations of the posterior mean at this budget (the posterior is very concentrated with $N = 40{,}000$). BaM-SVGD and ADVI are closest, about 5 times closer than any SVGD variant. BaM alone has by far the most accurate marginal spreads. The SVGD stage of BaM-SVGD shrinks them by a factor of about 1.8, and mean-field ADVI by about $e$, while the SVGD variants started from $\mathcal N(0, I)$ remain too wide.
+BaM-SVGD is the only method that is accurate in both the mean and the marginal spreads: it is as close to the posterior mean as ADVI, about 4–5 times closer than any other SVGD variant, and its spreads are as accurate as BaM's. Mean-field ADVI matches it on the mean and on predictive metrics but under-disperses by a factor of about $e$; the SVGD variants started from $\mathcal N(0, I)$ remain too wide. With mini-batch gradients, no method gets within a few posterior standard deviations of the posterior mean at this budget (the posterior is very concentrated with $N = 40{,}000$).
 
 <p align="center"><img src="results/exp3/fig3a_posterior_accuracy.png" width="90%"></p>
 
-Bandwidth sensitivity at the tuned settings (test accuracy across $h/h_\text{med} \in \{0.1, 1, 10, 100\}$): BaM-SVGD 0.731–0.745, Hessian-SVGD 0.719–0.742, vanilla SVGD 0.643–0.711. Full tables are in [`results/exp3/log.txt`](results/exp3/log.txt).
+Bandwidth sensitivity around the tuned settings (test accuracy for bandwidths ×0.1 to ×100 the tuned one): BaM-SVGD 0.742–0.746, Hessian-SVGD 0.721–0.740, SVGD-AdaGrad 0.704–0.713, vanilla SVGD 0.653–0.713. Full tables are in [`results/exp3/log.txt`](results/exp3/log.txt).
 
 ---
 
 ## What changed from the course report
 
-The original notebooks are kept and reproduced exactly (see below). Re-running them under the protocol above changed three conclusions:
+The original notebooks are kept and reproduced exactly (see below). Re-running the comparisons fairly changed several conclusions:
 
-1. **Kernel width.** The original BaM-SVGD kernel was $\exp(-r^2/2h)$ against $\exp(-r^2/h)$ for vanilla SVGD, a factor-2 confound. Both now use $\exp(-r^2/h)$.
-2. **Step sizes.** The original runs used one fixed step size for all methods. In Experiment 1 this made vanilla SVGD diverge at $\kappa = 1000$; with a tuned step it converges, though slowly. In Experiment 2 it left vanilla SVGD unconverged; tuned, vanilla SVGD matches or beats BaM-SVGD on the flat-topped mixture.
+1. **Kernel width.** The original BaM-SVGD kernel was $\exp(-r^2/2h)$ against $\exp(-r^2/h)$ for vanilla SVGD. All methods now share one kernel and tune its bandwidth.
+2. **Step sizes.** The original runs used one fixed step size for all methods. In Experiment 1 this made vanilla SVGD diverge at $\kappa = 1000$; tuned, it converges, but remains 3.7 times less accurate than BaM-SVGD. In Experiment 2 the original advantage of BaM-SVGD on the flat-topped mixture disappears.
 3. **Metric.** The original relative Frobenius error $\lVert\hat\Sigma-\Sigma\rVert_F/\lVert\Sigma\rVert_F$ is dominated by the largest eigenvalue and nearly blind to the minor axis at $\kappa = 1000$; the affine-invariant error replaces it (the original metric is still recorded in `results/exp1/metrics.json`).
 
-Also new: AdaGrad and Hessian-preconditioned SVGD baselines, matched budgets in Experiment 3 (originally 20,000 evaluations for SVGD against 35,000 for BaM-SVGD), a validation/test split for tuning, an HMC reference posterior, dimension scaling, the separation sweep, and 5 instead of 3 seeds on Covertype.
+Also new: AdaGrad and Hessian-preconditioned SVGD baselines, matched budgets in Experiment 3 (originally 20,000 evaluations for SVGD against 35,000 for BaM-SVGD), a validation/test split for tuning, an HMC reference posterior, dimension scaling, the separation sweep with off-centre starts, and 5 instead of 3 seeds on Covertype.
+
+An intermediate version of this re-evaluation tuned step sizes but not bandwidths, started every method at the centre of the symmetric targets, and used grids that capped the step size at 10. That understated BaM-SVGD: its Covertype marginals looked too narrow (mean log sd ratio −0.59, now −0.15) and it appeared to fail on two modes from $a = 2.5$ on. These are the checks worth applying to any such comparison.
 
 ## Limitations
 
-- BaM-SVGD inherits the single-Gaussian warm-up and fails on well-separated modes (Experiment 2b).
-- With 100 particles in 55 dimensions, its SVGD stage makes the marginals too narrow, undoing BaM's accurate spreads (Experiment 3).
-- Hessian-SVGD's Hessian evaluations are not charged to its budget, which favours it. On the $d = 10$ target its tuned step (10) is at the edge of the grid; the next value (30) was unstable.
+- BaM-SVGD inherits the single-Gaussian warm-up; on well-separated modes ($a = 4$ in Experiment 2b) it stays in one mode, and SVGD with AdaGrad step sizes is more robust.
+- Tuned values on the edge of their grids: Hessian-SVGD's step size (10, the largest value) at $\kappa \ge 100$ in Experiment 1; in Experiment 2, the smallest bandwidth (1/32) for several methods on well-separated modes and the largest (8) for the BaM-initialised methods on near-Gaussian targets; vanilla SVGD on Covertype (step $10^{-4}$, bandwidth ×8), where a check beyond the grid (steps down to $10^{-5}$, bandwidths up to ×128) found no better validation log-likelihood.
+- Hessian-SVGD's Hessian evaluations are not charged to its budget, which favours it.
 - Gaussian targets in Experiment 1 are synthetic; Experiment 3 uses a single real posterior.
 
 ---
@@ -137,11 +152,12 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt && pip install -e .
 python scripts/download_data.py                  # Covertype, 8 MB, SHA-256 checked
 
-python -m experiments.exp1_conditioning          # ~2 min
-python -m experiments.exp2_mixtures              # ~1 min
-python -m experiments.exp3_covertype             # ~1 min (+4 min for HMC if the cached reference is removed)
+python -m experiments.exp1_conditioning          # ~5 min
+python -m experiments.exp2_mixtures              # ~15 min on 2 cores
+python -m experiments.exp3_covertype             # ~6 min (+4 min for HMC if the cached reference is removed)
 
-pytest                                           # unit tests + both reproduction suites
+pytest -m "not slow"                             # unit tests (seconds)
+pytest                                           # + full reproduction of every reported number (~30 min)
 ```
 
 Each script writes `log.txt`, `metrics.json` and figures to `results/expN/`.

@@ -114,3 +114,23 @@ def test_bam_svgd_error_is_invariant_to_conditioning(rotate):
         )
         errors.append(cov_error_whitened(np.cov(res.X.T, bias=True), Sigma))
     np.testing.assert_allclose(errors, errors[0], rtol=1e-5)
+
+
+def test_bam_svgd_warmup_starts_at_bam_mu0():
+    """With no warm-up iterations, the BaM fit is the starting Gaussian N(bam_mu0, I)."""
+    mu0 = np.array([2.0, -1.0])
+    res = bam_svgd(
+        lambda x: -x,
+        dim=2,
+        n_particles=10,
+        bam_iters=0,
+        bam_batch_size=5,
+        bam_lambda=10.0,
+        svgd_iters=0,
+        step_size=0.1,
+        rng_bam=np.random.default_rng(0),
+        rng_init=np.random.default_rng(1),
+        bam_mu0=mu0,
+    )
+    np.testing.assert_array_equal(res.mu_star, mu0)
+    np.testing.assert_array_equal(res.Sigma_star, np.eye(2))
