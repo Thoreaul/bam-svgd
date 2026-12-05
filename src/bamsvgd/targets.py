@@ -166,6 +166,39 @@ def blr_score(
     return score
 
 
+def blr_neg_hessian(
+    X: np.ndarray,
+    y: np.ndarray,
+    alpha: float = 1.0,
+    batch_size: int | None = None,
+    rng: np.random.Generator | None = None,
+) -> Callable[[np.ndarray], np.ndarray]:
+    """Particle-averaged negative Hessian of the BLR log-posterior.
+
+    For parameters ``beta_1..beta_m`` returns
+    ``alpha I + sum_i c_i x_i x_i^T`` with
+    ``c_i = mean_k s_ik (1 - s_ik)`` and ``s_ik = sigmoid(beta_k^T x_i)``
+    (the label sign does not enter). With ``batch_size < N`` the sum runs over a
+    mini-batch drawn with replacement and is rescaled by ``N / batch_size``.
+    """
+    N, d = X.shape
+    if rng is None:
+        rng = np.random.default_rng(0)
+
+    def neg_hessian(beta: np.ndarray) -> np.ndarray:
+        beta = np.atleast_2d(beta)
+        if batch_size is not None and batch_size < N:
+            Xb = X[rng.integers(0, N, size=batch_size)]
+            scale = N / batch_size
+        else:
+            Xb, scale = X, 1.0
+        s = expit(beta @ Xb.T)  # (m, batch)
+        c = (s * (1.0 - s)).mean(axis=0)
+        return alpha * np.eye(d) + scale * (Xb * c[:, None]).T @ Xb
+
+    return neg_hessian
+
+
 def blr_log_posterior(beta: np.ndarray, X: np.ndarray, y: np.ndarray, alpha: float = 1.0):
     """Unnormalised BLR log-posterior for ``beta`` of shape ``(d,)`` or ``(m, d)``."""
     squeeze = beta.ndim == 1

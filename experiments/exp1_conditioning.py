@@ -1,0 +1,384 @@
+"""Experiment 1 (revised protocol): sensitivity to the conditioning of the target.
+
+Targets. Centred Gaussians N(0, Sigma).
+  * d = 2:  Sigma = R(pi/6) diag(1, 1/kappa) R(pi/6)^T, kappa in {1, 10, 100, 1000}
+  * d in {10, 50}: eigenvalues log-spaced in [1/kappa, 1], kappa = 100, random rotation
+
+Budget. Every method gets 5,000 score evaluations and returns n = 100 particles.
+
+Methods.
+  * SVGD                 vanilla SVGD, constant step
+  * SVGD-AdaGrad         vanilla SVGD with the step adaptation of Liu & Wang's code
+  * SVGD-empirical       preconditioned by the particles' own covariance (refreshed every 5 steps)
+  * BaM                  250 BaM steps (B = 20, lambda = B d), then 100 iid samples
+  * BaM-SVGD             50 BaM steps (1,000 evaluations) + 40 preconditioned SVGD steps
+  * Hessian-SVGD         matrix-kernel SVGD with the exact Hessian (Wang et al., 2019);
+                         for a Gaussian this is the *oracle* preconditioner Sigma
+
+Metric. The affine-invariant covariance error
+||Sigma^{-1/2} Sigma_hat Sigma^{-1/2} - I||_F, which weighs every principal
+direction equally (iid samples of size n give about sqrt(d(d+1)/n)). The
+relative Frobenius error ||Sigma_hat - Sigma||_F / ||Sigma||_F used in the
+original protocol is also recorded; at large kappa it is dominated by the
+largest eigenvalue and nearly ignores the minor axis.
+
+Fairness. All SVGD variants share one implementation and one kernel convention
+(exp(-r^2 / h) in the method's own metric, median-heuristic h). The step size of
+every method that has one is tuned separately for each target on a grid, using
+10 tuning seeds that are disjoint from the 10 evaluation seeds; the criterion is
+the median of the reported metric, the most favourable choice for the baselines.
+
+Usage:
+    python -m experiments.exp1_conditioning [--out DIR]
+"""
+
+from __future__ import annotations
+
+import argparse
+import time
+import warnings
+
+import numpy as np
+from scipy.linalg import LinAlgWarning
+
+from bamsvgd import (
+    bam_svgd,
+    run_bam,
+    run_empirical_precond_svgd,
+    run_hessian_precond_svgd,
+    run_preconditioned_svgd,
+)
+from bamsvgd.metrics import cov_error_whitened, cov_rel_error, empirical_moments
+from bamsvgd.targets import anisotropic_gaussian_cov, gaussian_score
+from experiments._common import (
+    display_path,
+    output_dir,
+    plt,
+    save_json,
+    savefig,
+    start_log,
+    stop_log,
+)
+
+# ---------------------------------------------------------------------------
+# Configuration
+# ---------------------------------------------------------------------------
+N_PARTICLES = 100
+BUDGET = 5000
+KAPPAS_2D = [1.0, 10.0, 100.0, 1000.0]
+DIMS = [2, 10, 50]
+KAPPA_DIMS = 100.0
+EVAL_SEEDS = list(range(10))
+TUNE_SEEDS = list(range(100, 110))
+STEP_GRID = [1e-3, 3e-3, 1e-2, 3e-2, 0.1, 0.3, 1.0, 3.0, 10.0]
+BAM_BATCH = 20
+T_BAM_ALONE = BUDGET // BAM_BATCH  # 250
+T_BAM_WARMUP = 50  # 1,000 evaluations
+T_SVGD = BUDGET // N_PARTICLES  # 50
+T_SVGD_AFTER_WARMUP = (BUDGET - T_BAM_WARMUP * BAM_BATCH) // N_PARTICLES  # 40
+
+METHODS = ["SVGD", "SVGD-AdaGrad", "SVGD-empirical", "BaM", "BaM-SVGD", "Hessian-SVGD"]
+TUNED = [m for m in METHODS if m != "BaM"]
+COLORS = {
+    "SVGD": "#d62728",
+    "SVGD-AdaGrad": "#e377c2",
+    "SVGD-empirical": "#ff7f0e",
+    "BaM": "#2ca02c",
+    "BaM-SVGD": "#1f77b4",
+    "Hessian-SVGD": "#7f7f7f",
+}
+
+
+def make_target(d: int, kappa: float) -> np.ndarray:
+    if d == 2:
+        return anisotropic_gaussian_cov(kappa)
+    Q, _ = np.linalg.qr(np.random.default_rng(12345 + d).normal(size=(d, d)))
+    return Q @ np.diag(np.geomspace(1.0, 1.0 / kappa, d)) @ Q.T
+
+
+def run(method, Sigma, seed, step=None, callback=None):
+    """Run one method; returns the final particles (n, d)."""
+    d = Sigma.shape[0]
+    score = gaussian_score(Sigma)
+    eye = np.eye(d)
+    X0 = np.random.default_rng(seed).standard_normal((N_PARTICLES, d))
+    if method == "SVGD":
+        return run_preconditioned_svgd(score, X0, T_SVGD, step, eye, eye, callback=callback)
+    if method == "SVGD-AdaGrad":
+        return run_preconditioned_svgd(
+            score, X0, T_SVGD, step, eye, eye, adagrad=True, callback=callback
+        )
+    if method == "SVGD-empirical":
+        return run_empirical_precond_svgd(score, X0, T_SVGD, step, callback=callback)
+    if method == "Hessian-SVGD":
+        Sigma_inv = np.linalg.inv(Sigma)
+        return run_hessian_precond_svgd(
+            score, lambda X: Sigma_inv, X0, T_SVGD, step, callback=callback
+        )
+    if method == "BaM":
+        res = run_bam(
+            score,
+            np.zeros(d),
+            eye,
+            T_BAM_ALONE,
+            BAM_BATCH,
+            BAM_BATCH * d,
+            np.random.default_rng(seed),
+        )
+        L = np.linalg.cholesky(res.Sigma + 1e-12 * eye)
+        return res.mu + np.random.default_rng(seed + 10_000).standard_normal((N_PARTICLES, d)) @ L.T
+    if method == "BaM-SVGD":
+        return bam_svgd(
+            score,
+            dim=d,
+            n_particles=N_PARTICLES,
+            bam_iters=T_BAM_WARMUP,
+            bam_batch_size=BAM_BATCH,
+            bam_lambda=BAM_BATCH * d,
+            svgd_iters=T_SVGD_AFTER_WARMUP,
+            step_size=step,
+            rng_bam=np.random.default_rng(seed),
+            rng_init=np.random.default_rng(seed + 20_000),
+            init_jitter=1e-12,
+            callback=callback,
+        ).X
+    raise ValueError(method)
+
+
+def errors(method, Sigma, seed, step=None):
+    """(whitened error, relative Frobenius error) of the final particles.
+
+    A run counts as diverged (both errors inf) if it raises a linear-algebra
+    error or produces non-finite particles.
+    """
+    try:
+        with np.errstate(all="ignore"), warnings.catch_warnings():
+            warnings.simplefilter("ignore", LinAlgWarning)
+            X = run(method, Sigma, seed, step)
+    except np.linalg.LinAlgError:
+        return np.inf, np.inf
+    if not np.all(np.isfinite(X)):
+        return np.inf, np.inf
+    S = empirical_moments(X)[1]
+    with np.errstate(all="ignore"):
+        e_w, e_r = cov_error_whitened(S, Sigma), cov_rel_error(S, Sigma)
+    return (e_w if np.isfinite(e_w) else np.inf), (e_r if np.isfinite(e_r) else np.inf)
+
+
+def tune_step(method, Sigma):
+    """Step size from STEP_GRID with the smallest median whitened error over the tuning seeds."""
+    best, best_val = STEP_GRID[0], np.inf
+    for step in STEP_GRID:
+        val = np.median([errors(method, Sigma, s, step)[0] for s in TUNE_SEEDS])
+        if val < best_val:
+            best, best_val = step, val
+    return best
+
+
+def _iqr(a):
+    return float(np.subtract(*np.percentile(a, [75, 25])))
+
+
+def evaluate(Sigma):
+    """Tune, then evaluate every method on the evaluation seeds."""
+    out = {}
+    for m in METHODS:
+        step = tune_step(m, Sigma) if m in TUNED else None
+        e = np.array([errors(m, Sigma, s, step) for s in EVAL_SEEDS])
+        w, r = e[:, 0], e[:, 1]
+        out[m] = {
+            "step": step,
+            "whitened_err_per_seed": w,
+            "whitened_err_median": float(np.median(w)),
+            "whitened_err_iqr": _iqr(w) if np.all(np.isfinite(w)) else np.nan,
+            "rel_frob_err_per_seed": r,
+            "rel_frob_err_median": float(np.median(r)),
+            "diverged": int((~np.isfinite(w)).sum()),
+        }
+    return out
+
+
+def fmt(r, key="whitened_err"):
+    if r["diverged"] > len(EVAL_SEEDS) // 2:
+        return f"diverged ({r['diverged']}/10)"
+    s = f"{r[key + '_median']:.3g}"
+    if key == "whitened_err" and np.isfinite(r["whitened_err_iqr"]):
+        s += f" ({r['whitened_err_iqr']:.2g})"
+    return s + (f" [{r['diverged']} div]" if r["diverged"] else "")
+
+
+def print_table(title, results, keys, key_label, key="whitened_err", with_steps=True):
+    print(f"\n{title}")
+    print(
+        f"{'' if key == 'whitened_err' else 'secondary metric: '}"
+        f"{'whitened covariance error, median (IQR)' if key == 'whitened_err' else 'relative Frobenius error, median'}"
+        f" over 10 seeds{'; tuned step size after @' if with_steps else ''}\n"
+    )
+    print(f"{key_label:>8s}  " + "  ".join(f"{m:>22s}" for m in METHODS))
+    for k in keys:
+        cells = []
+        for m in METHODS:
+            r = results[k][m]
+            step = "" if (r["step"] is None or not with_steps) else f" @{r['step']:g}"
+            cells.append(f"{fmt(r, key) + step:>22s}")
+        print(f"{k:>8g}  " + "  ".join(cells))
+
+
+def main(out_override=None):
+    out = output_dir("exp1", out_override)
+    tee = start_log(out)
+    summary = {}
+    try:
+        t0 = time.time()
+        res_kappa = {k: evaluate(make_target(2, k)) for k in KAPPAS_2D}
+        print_table("(a) d = 2, varying condition number", res_kappa, KAPPAS_2D, "kappa")
+        print_table("", res_kappa, KAPPAS_2D, "kappa", key="rel_frob_err", with_steps=False)
+        res_dim = {
+            d: (res_kappa[KAPPA_DIMS] if d == 2 else evaluate(make_target(d, KAPPA_DIMS)))
+            for d in DIMS
+        }
+        print_table(f"(b) kappa = {KAPPA_DIMS:g}, varying dimension", res_dim, DIMS, "d")
+        floor = {d: np.sqrt(d * (d + 1) / N_PARTICLES) for d in DIMS}
+        print(
+            "\nreference: n = 100 iid samples from the target give a whitened error of about "
+            + ", ".join(f"{floor[d]:.2f} (d={d})" for d in DIMS)
+        )
+        print(f"elapsed {time.time() - t0:.0f}s")
+        summary["kappa_sweep_d2"] = {f"kappa={k:g}": v for k, v in res_kappa.items()}
+        summary["dimension_sweep_kappa100"] = {f"d={d}": v for d, v in res_dim.items()}
+        save_json(summary, out / "metrics.json")
+
+        figure_kappa(res_kappa, out)
+        figure_trajectories({m: res_kappa[1000.0][m]["step"] for m in METHODS}, out)
+        figure_dims(res_dim, out)
+        print(f"\nFigures and metrics written to {display_path(out)}")
+    finally:
+        stop_log(tee)
+
+
+# ---------------------------------------------------------------------------
+# Figures
+# ---------------------------------------------------------------------------
+def _errorbar_panel(ax, results, keys, xs, floor=None):
+    jit = np.linspace(-0.08, 0.08, len(METHODS))
+    for j, m in enumerate(METHODS):
+        errs = [results[k][m]["whitened_err_per_seed"] for k in keys]
+        with np.errstate(invalid="ignore"), warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            med = np.array([np.median(e) for e in errs])
+            lo = np.array([np.percentile(e, 25) for e in errs])
+            hi = np.array([np.percentile(e, 75) for e in errs])
+        v = np.isfinite(med) & np.isfinite(lo) & np.isfinite(hi)
+        x = np.asarray(xs, float) + jit[j]
+        ax.errorbar(
+            x[v],
+            med[v],
+            yerr=[med[v] - lo[v], hi[v] - med[v]],
+            marker="o",
+            lw=2,
+            capsize=3,
+            color=COLORS[m],
+            label=m,
+        )
+        # Partially diverged settings: plot the median of the finite runs as an open marker.
+        for xi, e, ok in zip(x, errs, v):
+            if not ok and np.any(np.isfinite(e)):
+                n_div = int((~np.isfinite(e)).sum())
+                fin = np.median(e[np.isfinite(e)])
+                ax.scatter(
+                    xi, fin, marker="o", facecolors="none", edgecolors=COLORS[m], s=60, zorder=5
+                )
+                ax.annotate(
+                    f"{n_div}/10 div.",
+                    (xi, fin),
+                    textcoords="offset points",
+                    xytext=(6, 4),
+                    fontsize=7,
+                    color=COLORS[m],
+                )
+    if floor is not None:
+        ax.plot(xs, floor, "k:", lw=1.2, label="n = 100 iid samples (expected)")
+
+
+def figure_kappa(res, out):
+    fig, ax = plt.subplots(figsize=(8.5, 5))
+    xs = np.log10(KAPPAS_2D)
+    _errorbar_panel(ax, res, KAPPAS_2D, xs, floor=[np.sqrt(6 / N_PARTICLES)] * len(xs))
+    ax.set_xticks(xs)
+    ax.set_xticklabels([f"{int(k)}" for k in KAPPAS_2D])
+    ax.set_xlabel(r"condition number $\kappa$ (d = 2)")
+    ax.set_ylabel(r"$\|\Sigma^{-1/2}\hat\Sigma\Sigma^{-1/2} - I\|_F$")
+    ax.set_yscale("log")
+    ax.set_title(
+        "Figure 1a: whitened covariance error vs. conditioning (5,000 score evaluations,\n"
+        "step size tuned per method and target; median and IQR over 10 seeds)"
+    )
+    ax.legend(loc="upper left", fontsize=8, ncol=2)
+    fig.tight_layout()
+    savefig(fig, out / "fig1a_cov_error_vs_kappa.png")
+
+
+def figure_trajectories(steps, out, kappa=1000.0):
+    """Whitened covariance error of the particles vs. score evaluations at kappa = 1000."""
+    Sigma = make_target(2, kappa)
+    fig, ax = plt.subplots(figsize=(8.5, 5))
+    for m in [m for m in METHODS if m != "BaM"]:
+        curves = []
+        for s in EVAL_SEEDS:
+            errs = []
+
+            def cb(t, X, errs=errs):
+                with np.errstate(all="ignore"):
+                    errs.append(cov_error_whitened(empirical_moments(X)[1], Sigma))
+
+            with np.errstate(all="ignore"):
+                try:
+                    run(m, Sigma, s, steps[m], callback=cb)
+                except np.linalg.LinAlgError:
+                    pass
+            n_steps = T_SVGD_AFTER_WARMUP if m == "BaM-SVGD" else T_SVGD
+            curves.append(np.array(errs + [np.nan] * (n_steps - len(errs)), dtype=float))
+        C = np.stack(curves)
+        C[~np.isfinite(C)] = np.nan
+        start = T_BAM_WARMUP * BAM_BATCH if m == "BaM-SVGD" else 0
+        xs = start + N_PARTICLES * np.arange(1, C.shape[1] + 1)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            ax.plot(
+                xs, np.nanmedian(C, axis=0), lw=2, color=COLORS[m], label=f"{m} (step {steps[m]:g})"
+            )
+    bam_err = np.median([errors("BaM", Sigma, s)[0] for s in EVAL_SEEDS])
+    ax.axhline(bam_err, color=COLORS["BaM"], ls="--", lw=1.5, label="BaM, 100 iid samples (final)")
+    ax.axvline(T_BAM_WARMUP * BAM_BATCH, color="gray", ls=":", alpha=0.7)
+    ax.set_xlabel("score evaluations")
+    ax.set_ylabel(r"$\|\Sigma^{-1/2}\hat\Sigma\Sigma^{-1/2} - I\|_F$ of the particles")
+    ax.set_yscale("log")
+    ax.set_title(
+        rf"Figure 1b: convergence at $\kappa$ = {kappa:g} with tuned step sizes (median over 10 seeds)"
+    )
+    ax.legend(fontsize=8)
+    fig.tight_layout()
+    savefig(fig, out / "fig1b_trajectories_kappa1000.png")
+
+
+def figure_dims(res, out):
+    fig, ax = plt.subplots(figsize=(8.5, 5))
+    xs = np.log10(DIMS)
+    _errorbar_panel(ax, res, DIMS, xs, floor=[np.sqrt(d * (d + 1) / N_PARTICLES) for d in DIMS])
+    ax.set_xticks(xs)
+    ax.set_xticklabels([str(d) for d in DIMS])
+    ax.set_xlabel(rf"dimension d ($\kappa$ = {KAPPA_DIMS:g})")
+    ax.set_ylabel(r"$\|\Sigma^{-1/2}\hat\Sigma\Sigma^{-1/2} - I\|_F$")
+    ax.set_yscale("log")
+    ax.set_title("Figure 1c: whitened covariance error vs. dimension (n = 100, 5,000 evaluations)")
+    ax.legend(loc="upper left", fontsize=8, ncol=2)
+    fig.tight_layout()
+    savefig(fig, out / "fig1c_cov_error_vs_dimension.png")
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    p.add_argument("--out", default=None, help="output directory (default: results/exp1)")
+    main(p.parse_args().out)

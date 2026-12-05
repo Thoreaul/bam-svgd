@@ -24,6 +24,19 @@ def cov_rel_error(Sigma_hat: np.ndarray, Sigma_true: np.ndarray) -> float:
     return float(np.linalg.norm(Sigma_hat - Sigma_true, "fro") / np.linalg.norm(Sigma_true, "fro"))
 
 
+def cov_error_whitened(Sigma_hat: np.ndarray, Sigma_true: np.ndarray) -> float:
+    """Affine-invariant covariance error ``||Sigma^{-1/2} Sigma_hat Sigma^{-1/2} - I||_F``.
+
+    Unlike :func:`cov_rel_error`, this is unchanged by any invertible linear
+    reparameterisation of the target, so errors along a direction of variance
+    1/kappa count as much as errors along a direction of variance 1. For iid
+    samples of size n from N(mu, Sigma) its expectation is about sqrt(d (d + 1) / n).
+    """
+    evals, evecs = np.linalg.eigh(Sigma_true)
+    W = evecs @ np.diag(evals**-0.5) @ evecs.T
+    return float(np.linalg.norm(W @ Sigma_hat @ W - np.eye(Sigma_true.shape[0]), "fro"))
+
+
 def w2_gaussian_sq(mu1, S1, mu2, S2) -> float:
     """Squared 2-Wasserstein distance between ``N(mu1, S1)`` and ``N(mu2, S2)``.
 

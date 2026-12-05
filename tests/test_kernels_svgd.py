@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from scipy.linalg import sqrtm
 
-from bamsvgd import run_preconditioned_svgd, run_svgd
+from bamsvgd import run_hessian_precond_svgd, run_preconditioned_svgd, run_svgd
 from bamsvgd.kernels import (
     mahalanobis_sq_pairwise,
     median_heuristic_euclidean,
@@ -79,26 +79,39 @@ def test_rbf_direction_matches_naive(setup):
     )
 
 
-def test_mahalanobis_direction_matches_naive(setup):
+@pytest.mark.parametrize("w", [1.0, 2.0])
+def test_mahalanobis_direction_matches_naive(setup, w):
     X, scores, _, A_inv = setup
     h = 0.9
-    k = lambda x, y: np.exp(-(x - y) @ A_inv @ (x - y) / (2 * h))
-    grad_k = lambda x, y: -(1.0 / h) * (A_inv @ (x - y)) * k(x, y)
+    k = lambda x, y: np.exp(-(x - y) @ A_inv @ (x - y) / (w * h))
+    grad_k = lambda x, y: -(2.0 / (w * h)) * (A_inv @ (x - y)) * k(x, y)
     np.testing.assert_allclose(
-        svgd_direction_mahalanobis(X, scores, h, A_inv),
+        svgd_direction_mahalanobis(X, scores, h, A_inv, w),
         naive_direction(X, scores, k, grad_k),
         rtol=1e-10,
         atol=1e-12,
     )
 
 
-def test_whitening_equivalence(setup):
+def test_unit_width_mahalanobis_with_identity_is_rbf(setup):
+    X, scores, *_ = setup
+    np.testing.assert_allclose(
+        svgd_direction_mahalanobis(X, scores, 1.3, np.eye(X.shape[1])),
+        svgd_direction_rbf(X, scores, 1.3),
+        rtol=1e-12,
+        atol=1e-12,
+    )
+
+
+@pytest.mark.parametrize("w", [1.0, 2.0])
+def test_whitening_equivalence(setup, w):
     """Preconditioned SVGD = vanilla SVGD in whitened coordinates.
 
-    With y = A^{-1/2} x, kernel exp(-(x-y)^T A^{-1} (x-y) / (2h)) and update
+    With y = A^{-1/2} x, kernel exp(-(x-y)^T A^{-1} (x-y) / (w h)) and update
     x <- x + eps A phi_A(x), the induced update on y is exactly vanilla SVGD on
-    the whitened target with an RBF kernel exp(-||y - y'||^2 / (2h)) (i.e.
-    bandwidth 2h in the convention exp(-r^2 / h)) and scores A^{1/2} grad_x log p.
+    the whitened target with the RBF kernel exp(-||y - y'||^2 / (w h)) and
+    scores A^{1/2} grad_x log p. With the default w = 1 the two methods use the
+    same bandwidth; the original protocol (w = 2) corresponds to bandwidth 2h.
     """
     X, scores, A, A_inv = setup
     h = 0.8
@@ -106,11 +119,33 @@ def test_whitening_equivalence(setup):
     A_half_inv = np.linalg.inv(A_half)
 
     # Displacement in x-space under the preconditioned update (eps = 1).
-    dx = svgd_direction_mahalanobis(X, scores, h, A_inv) @ A
+    dx = svgd_direction_mahalanobis(X, scores, h, A_inv, w) @ A
     # Vanilla SVGD in y-space, mapped back to x-space.
     Y = X @ A_half_inv
-    dy = svgd_direction_rbf(Y, scores @ A_half, 2.0 * h)
+    dy = svgd_direction_rbf(Y, scores @ A_half, w * h)
     np.testing.assert_allclose(dx, dy @ A_half, rtol=1e-9, atol=1e-11)
+
+
+def test_hessian_svgd_on_gaussian_equals_exact_preconditioning():
+    """For a Gaussian target the averaged Hessian is Sigma^{-1}, so Wang et al.'s
+    matrix SVGD coincides with preconditioned SVGD using P = Sigma."""
+    rng = np.random.default_rng(4)
+    Sigma = random_spd(3, rng, 100.0)
+    Si = np.linalg.inv(Sigma)
+    X0 = rng.normal(size=(50, 3))
+    a = run_hessian_precond_svgd(lambda x: -x @ Si, lambda x: Si, X0, 20, 0.1, jitter=0.0)
+    b = run_preconditioned_svgd(lambda x: -x @ Si, X0, 20, 0.1, np.linalg.inv(Si), Si)
+    np.testing.assert_allclose(a, b, rtol=1e-8, atol=1e-10)
+
+
+def test_adagrad_update_matches_reference_rule():
+    """One AdaGrad step from Liu & Wang's code: u / (1e-6 + |u|) on the first iteration."""
+    rng = np.random.default_rng(5)
+    X0 = rng.normal(size=(20, 2))
+    d = X0.shape[1]
+    X1 = run_preconditioned_svgd(lambda x: -x, X0, 1, 0.1, np.eye(d), np.eye(d), adagrad=True)
+    u = svgd_direction_mahalanobis(X0, -X0, median_heuristic_mahalanobis(X0, np.eye(d)), np.eye(d))
+    np.testing.assert_allclose(X1, X0 + 0.1 * u / (1e-6 + np.abs(u)), rtol=1e-12)
 
 
 def test_svgd_recovers_standard_gaussian():

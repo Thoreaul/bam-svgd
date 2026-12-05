@@ -1,4 +1,4 @@
-"""End-to-end reproduction tests.
+"""End-to-end reproduction tests for the original course-project protocol.
 
 Re-run each experiment and check every number reported in the original
 notebooks (``reference_values.json``) at the precision it was printed with.
@@ -16,7 +16,7 @@ import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "experiments"))
+sys.path.insert(0, str(ROOT))
 REF = json.loads((ROOT / "tests" / "reference_values.json").read_text())
 
 
@@ -29,7 +29,7 @@ def check(actual, printed, decimals, label):
 
 
 def run(module_name, tmp_path, *args):
-    mod = importlib.import_module(module_name)
+    mod = importlib.import_module(f"experiments.original_protocol.{module_name}")
     mod.main(*args, str(tmp_path)) if args else mod.main(str(tmp_path))
     return json.loads((tmp_path / "metrics.json").read_text())
 

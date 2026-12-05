@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from bamsvgd.metrics import (
+    cov_error_whitened,
     cov_rel_error,
     empirical_moments,
     gaussian_fit_metrics,
@@ -17,6 +18,7 @@ from bamsvgd.metrics import (
 from bamsvgd.targets import (
     anisotropic_gaussian_cov,
     blr_log_posterior,
+    blr_neg_hessian,
     blr_score,
     collinear_gmm,
     gaussian_score,
@@ -86,6 +88,18 @@ def test_blr_full_score_is_gradient_of_log_posterior():
     )
 
 
+def test_blr_neg_hessian_matches_finite_differences():
+    X, y = _blr_data()
+    beta = np.random.default_rng(3).normal(size=4)
+    score = blr_score(X, y, alpha=2.0)
+    H_fd = -np.stack([finite_diff_grad(lambda b, i=i: score(b)[i], beta) for i in range(4)])
+    np.testing.assert_allclose(blr_neg_hessian(X, y, alpha=2.0)(beta), H_fd, rtol=1e-5, atol=1e-6)
+    # Averaging over particles averages the curvature weights.
+    B = np.random.default_rng(4).normal(size=(3, 4))
+    avg = np.mean([blr_neg_hessian(X, y)(b) for b in B], axis=0)
+    np.testing.assert_allclose(blr_neg_hessian(X, y)(B), avg, rtol=1e-12)
+
+
 def test_blr_minibatch_score_is_unbiased():
     X, y = _blr_data()
     beta = np.random.default_rng(1).normal(size=4)
@@ -142,3 +156,18 @@ def test_predictive_accuracy():
     y = np.array([1, -1, -1])
     beta = np.array([[5.0, -5.0]])
     assert predictive_accuracy(X, y, beta) == 1.0
+
+
+def test_cov_error_whitened_is_affine_invariant():
+    rng = np.random.default_rng(3)
+    d = 4
+    A = rng.normal(size=(d, d))
+    Sigma = A @ A.T + np.eye(d)
+    S_hat = np.cov(rng.multivariate_normal(np.zeros(d), Sigma, size=50).T)
+    B = rng.normal(size=(d, d))  # invertible with probability one
+    assert cov_error_whitened(Sigma, Sigma) == pytest.approx(0.0, abs=1e-10)
+    assert cov_error_whitened(B @ S_hat @ B.T, B @ Sigma @ B.T) == pytest.approx(
+        cov_error_whitened(S_hat, Sigma), rel=1e-8
+    )
+    # Scaling the whole covariance by c gives |c - 1| * sqrt(d).
+    assert cov_error_whitened(2.0 * Sigma, Sigma) == pytest.approx(np.sqrt(d), rel=1e-10)

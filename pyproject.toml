@@ -44,8 +44,8 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["bamsvgd", "_common"]
+known-first-party = ["bamsvgd", "experiments"]
 
 [tool.ruff.lint.per-file-ignores]
-"experiments/*" = ["E402"]  # matplotlib backend must be set before pyplot import
+"experiments/**" = ["E402"]  # matplotlib backend must be set before pyplot import
 "tests/test_reproduction.py" = ["E402"]

@@ -1,4 +1,4 @@
-"""Experiment 3: Bayesian logistic regression on Covertype (LIBSVM binary, scaled).
+"""Original course-project protocol. Experiment 3: Bayesian logistic regression on Covertype (LIBSVM binary, scaled).
 
 Posterior: p(beta | X, y) ∝ N(beta; 0, I) prod_i sigmoid(y_i beta^T x_i), with an
 intercept prepended, so d = 55. We subsample N = 50,000 rows and split 80/20.
@@ -14,9 +14,14 @@ score evaluations.
 
 All score evaluations use mini-batches of 200 rows.
 
+This script reproduces the numbers of the original notebooks exactly. It
+keeps that study's design choices, including a Mahalanobis kernel twice as wide
+as the Euclidean one (``KERNEL_WIDTH_FACTOR = 2``) and untuned step sizes; the
+revised comparison is in ``experiments/exp3_covertype.py``.
+
 Usage:
     python scripts/download_data.py            # once, 8 MB
-    python experiments/exp3_blr_covertype.py [--data PATH] [--out DIR]
+    python -m experiments.original_protocol.exp3_blr_covertype [--data PATH] [--out DIR]
 """
 
 from __future__ import annotations
@@ -26,11 +31,12 @@ import time
 from pathlib import Path
 
 import numpy as np
-from sklearn.datasets import load_svmlight_file
 from sklearn.linear_model import LogisticRegression
 
-from _common import (
-    REPO_ROOT,
+from bamsvgd import bam_svgd, run_advi, run_bam, run_svgd
+from bamsvgd.metrics import predictive_accuracy, predictive_log_likelihood
+from bamsvgd.targets import blr_log_posterior, blr_score
+from experiments._common import (
     display_path,
     output_dir,
     plt,
@@ -39,17 +45,12 @@ from _common import (
     start_log,
     stop_log,
 )
-from bamsvgd import bam_svgd, run_advi, run_bam, run_svgd
-from bamsvgd.metrics import predictive_accuracy, predictive_log_likelihood
-from bamsvgd.targets import blr_log_posterior, blr_score
+from experiments._covertype import DEFAULT_DATA, N_SUBSAMPLE, load_data
 
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
-DEFAULT_DATA = REPO_ROOT / "data" / "covtype.libsvm.binary.scale.bz2"
-N_SUBSAMPLE = 50_000
-TRAIN_FRACTION = 0.8
-DATA_SEED = 42
+KERNEL_WIDTH_FACTOR = 2.0  # original study: exp(-r^2 / 2h) for the Mahalanobis kernel
 ALPHA_PRIOR = 1.0
 
 N_PARTICLES = 100
@@ -78,23 +79,6 @@ COLORS = {"SVGD-vanilla": "#d62728", "BaM-SVGD": "#1f77b4", "BaM": "#2ca02c", "A
 # ---------------------------------------------------------------------------
 # Data
 # ---------------------------------------------------------------------------
-def load_data(path: Path):
-    """Load, subsample, add an intercept and split. Labels are mapped to {-1, +1}."""
-    if not path.exists():
-        raise FileNotFoundError(f"{path} not found. Run `python scripts/download_data.py` first.")
-    X_all, y_all = load_svmlight_file(str(path))
-    X_all = X_all.toarray().astype(np.float64)
-    y_all = np.where(y_all == 1, 1, -1).astype(np.int64)
-
-    rng = np.random.default_rng(DATA_SEED)
-    idx = rng.choice(X_all.shape[0], N_SUBSAMPLE, replace=False)
-    X, y = X_all[idx], y_all[idx]
-    X = np.concatenate([np.ones((N_SUBSAMPLE, 1)), X], axis=1)
-    perm = rng.permutation(N_SUBSAMPLE)
-    n_train = int(TRAIN_FRACTION * N_SUBSAMPLE)
-    return (X[perm[:n_train]], y[perm[:n_train]], X[perm[n_train:]], y[perm[n_train:]], X_all.shape)
-
-
 # ---------------------------------------------------------------------------
 # Methods
 # ---------------------------------------------------------------------------
@@ -121,6 +105,7 @@ class Problem:
         # the same sequence of mini-batch indices, exactly as in the original study.
         res = bam_svgd(
             self.score(seed),
+            kernel_width_factor=KERNEL_WIDTH_FACTOR,
             svgd_score_fn=self.score(seed),
             dim=self.d,
             n_particles=N_PARTICLES,
@@ -172,7 +157,7 @@ def _cos(a, b):
 
 
 def main(data_path=None, out_override=None):
-    out = output_dir("exp3", out_override)
+    out = output_dir("original_protocol/exp3", out_override)
     tee = start_log(out)
     summary = {}
     try:
@@ -371,6 +356,8 @@ if __name__ == "__main__":
     p.add_argument(
         "--data", default=None, help=f"path to the LIBSVM file (default: {DEFAULT_DATA})"
     )
-    p.add_argument("--out", default=None, help="output directory (default: results/exp3)")
+    p.add_argument(
+        "--out", default=None, help="output directory (default: results/original_protocol/exp3)"
+    )
     a = p.parse_args()
     main(a.data, a.out)

@@ -1,4 +1,4 @@
-"""Experiment 2: a multimodal (non-Gaussian) target.
+"""Original course-project protocol. Experiment 2: a multimodal (non-Gaussian) target.
 
 Target: equal-weight 2D mixture of N((-2,0), I), N((0,0), I), N((2,0), I).
 
@@ -23,8 +23,13 @@ mixture with modes at (+-4, 0). There BaM locks onto a single mode, and
 BaM-SVGD, initialised from and preconditioned by that fit, inherits the
 failure, whereas vanilla SVGD from N(0, I) covers both modes.
 
+This script reproduces the numbers of the original notebooks exactly. It
+keeps that study's design choices, including a Mahalanobis kernel twice as wide
+as the Euclidean one (``KERNEL_WIDTH_FACTOR = 2``) and untuned step sizes; the
+revised comparison is in ``experiments/exp2_mixtures.py``.
+
 Usage:
-    python experiments/exp2_gaussian_mixture.py [--out DIR]
+    python -m experiments.original_protocol.exp2_gaussian_mixture [--out DIR]
 """
 
 from __future__ import annotations
@@ -34,14 +39,23 @@ import time
 
 import numpy as np
 
-from _common import display_path, output_dir, plt, save_json, savefig, start_log, stop_log
 from bamsvgd import bam_svgd, run_bam, run_svgd
 from bamsvgd.metrics import mixture_metrics, mode_coverage, mode_fractions, sliced_w2
 from bamsvgd.targets import GaussianMixture, collinear_gmm
+from experiments._common import (
+    display_path,
+    output_dir,
+    plt,
+    save_json,
+    savefig,
+    start_log,
+    stop_log,
+)
 
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
+KERNEL_WIDTH_FACTOR = 2.0  # original study: exp(-r^2 / 2h) for the Mahalanobis kernel
 D = 2
 N_PARTICLES = 100
 SEEDS = list(range(10))
@@ -123,6 +137,7 @@ def run_method(name, gmm, seed):
     if name == "BaM-SVGD":
         res = bam_svgd(
             score,
+            kernel_width_factor=KERNEL_WIDTH_FACTOR,
             dim=D,
             n_particles=N_PARTICLES,
             bam_iters=T_BAM_WARMUP,
@@ -147,7 +162,7 @@ def run_method(name, gmm, seed):
 
 
 def main(out_override=None):
-    out = output_dir("exp2", out_override)
+    out = output_dir("original_protocol/exp2", out_override)
     tee = start_log(out)
     summary = {}
     try:
@@ -422,5 +437,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    p.add_argument("--out", default=None, help="output directory (default: results/exp2)")
+    p.add_argument(
+        "--out", default=None, help="output directory (default: results/original_protocol/exp2)"
+    )
     main(p.parse_args().out)

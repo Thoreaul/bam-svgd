@@ -1,37 +1,35 @@
-Loaded Covertype: 581012 x 54; subsample N = 50000
-N_train = 40000, N_test = 10000, d_beta = 55
-class balance (train): +1 = 0.507, -1 = 0.493
+train 40000, validation 5000, test 5000, d = 55
+MAP test accuracy 0.7474
+HMC reference loaded from results/exp3/hmc_reference.npz
 
-MAP test accuracy (sklearn): 0.7509, ||beta_MAP|| = 15.55
-||grad log p(0)|| = 2703.7 (full data)
-log p(0) = -27725.9, log p(beta_MAP) = -20832.3
+(a) matched budget of 35,000 score evaluations; mean ± std over 5 seeds
 
-Smoke test (seed 0, default settings)
-  SVGD-vanilla  acc = 0.6912, log-lik = -0.5951, grads =  20000, time = 0.3s
-  BaM-SVGD      acc = 0.7507, log-lik = -0.5222, grads =  35000, time = 0.4s
-  BaM only      acc = 0.7440, log-lik = -0.5246, grads =  15000, time = 0.3s
-  ADVI          acc = 0.7473, log-lik = -0.5213, grads =  15000, time = 0.6s
-Cosine similarity with beta_MAP:
-  BaM mean                 0.9370
-  ADVI mean                0.9857
-  BaM-SVGD particle mean   0.9823
+method         tuned                  mean err (sd)   |log sd ratio|   log sd ratio         test acc     test log-lik
+SVGD           step=0.001             49.077 ± 1.676     0.847 ± 0.004        +0.844    0.7107 ± 0.0047   -0.5662 ± 0.0026
+SVGD-AdaGrad   step=0.03              45.137 ± 2.529     0.516 ± 0.016        +0.261    0.7127 ± 0.0060   -0.5547 ± 0.0031
+Hessian-SVGD   step=0.3               57.611 ± 10.360     1.012 ± 0.078        +0.819    0.7395 ± 0.0032   -0.5414 ± 0.0042
+BaM-SVGD       lam=5, step=0.3         9.481 ± 0.952     0.593 ± 0.027        -0.593    0.7453 ± 0.0026   -0.5307 ± 0.0004
+BaM            lam=5                  17.930 ± 1.537     0.169 ± 0.024        +0.103    0.7455 ± 0.0053   -0.5337 ± 0.0018
+ADVI           lr=0.01                 8.995 ± 3.056     1.044 ± 0.022        -1.026    0.7448 ± 0.0028   -0.5307 ± 0.0007
+100 iid draws  (exact moments)         0.748             0.058                -0.001    0.7472           -0.5298
 
-Part (a): bandwidth multipliers [0.1, 1.0, 10.0, 100.0], 3 seeds
-mult=   0.1:  vanilla acc=0.6821+-0.0063 (ll=-0.626),  BaM-SVGD acc=0.7460+-0.0018 (ll=-0.522)  [2s]
-mult=   1.0:  vanilla acc=0.6912+-0.0020 (ll=-0.597),  BaM-SVGD acc=0.7483+-0.0017 (ll=-0.522)  [4s]
-mult=  10.0:  vanilla acc=0.5837+-0.0073 (ll=-2.615),  BaM-SVGD acc=0.7437+-0.0050 (ll=-0.536)  [7s]
-mult= 100.0:  vanilla acc=0.5830+-0.0139 (ll=-3.825),  BaM-SVGD acc=0.7426+-0.0059 (ll=-0.540)  [9s]
-(mean +- std over seeds, population std)
-SVGD-vanilla: range across bandwidths: accuracy 0.1082, log-lik 3.228
-BaM-SVGD: range across bandwidths: accuracy 0.0057, log-lik 0.018
+(b) kernel bandwidth x [0.1, 1.0, 10.0, 100.0] at the tuned settings; mean over 5 seeds
+method                              x0.1                        x1                       x10                      x100
+                     acc / mean err (sd)       acc / mean err (sd)       acc / mean err (sd)       acc / mean err (sd)
+SVGD                      0.6953 / 59.60            0.7107 / 49.08          0.6428 / 1244.06          0.6488 / 2462.83
+SVGD-AdaGrad              0.7114 / 45.54            0.7127 / 45.14            0.7102 / 51.18            0.7043 / 67.37
+Hessian-SVGD              0.7420 / 26.46            0.7395 / 57.61           0.7257 / 298.08           0.7185 / 629.48
+BaM-SVGD                  0.7436 / 11.01             0.7453 / 9.48            0.7373 / 65.91           0.7310 / 110.89
 
-Part (b): warm-up robustness, matched budget of 15000 score evaluations
-BaM  lambda=0.5    : acc=0.6792+-0.0219, ll=-0.628  [1s]
-BaM  lambda=1      : acc=0.7070+-0.0198, ll=-0.589  [2s]
-BaM  lambda=5      : acc=0.7455+-0.0021, ll=-0.523  [2s]
-BaM  lambda=50     : acc=0.7409+-0.0006, ll=-0.533  [3s]
-ADVI lr=1e-3       : acc=0.7124+-0.0011, ll=-0.549  [5s]
-ADVI lr=1e-2       : acc=0.7496+-0.0017, ll=-0.522  [6s]
-ADVI lr=1e-1       : acc=0.7283+-0.0116, ll=-0.537  [8s]
+(c) Gaussian warm-ups at 15,000 score evaluations, every setting reported (no selection)
+BaM  lambda=0.5     test acc 0.6756 ± 0.0157, test log-lik -0.6296, mean err 76.35 sd, |log sd ratio| 0.234
+BaM  lambda=1       test acc 0.7045 ± 0.0152, test log-lik -0.5912, mean err 63.07 sd, |log sd ratio| 0.195
+BaM  lambda=5       test acc 0.7404 ± 0.0028, test log-lik -0.5327, mean err 18.15 sd, |log sd ratio| 0.185
+BaM  lambda=50      test acc 0.7333 ± 0.0064, test log-lik -0.5416, mean err 34.85 sd, |log sd ratio| 0.233
+ADVI lr=0.001       test acc 0.7106 ± 0.0014, test log-lik -0.5557, mean err 45.39 sd, |log sd ratio| 0.567
+ADVI lr=0.01        test acc 0.7457 ± 0.0024, test log-lik -0.5310, mean err 9.29 sd, |log sd ratio| 1.050
+ADVI lr=0.1         test acc 0.7318 ± 0.0120, test log-lik -0.5424, mean err 27.08 sd, |log sd ratio| 1.307
+
+elapsed 117s
 
 Figures and metrics written to results/exp3

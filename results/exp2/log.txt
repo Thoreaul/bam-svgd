@@ -1,49 +1,25 @@
-Target: collinear 3-mode GMM, separation 2, unit-covariance modes
-Moment-matched Gaussian: mean [0. 0.], covariance
-[[3.66666667 0.        ]
- [0.         1.        ]]
-  eigenvalues [1.   3.67], anisotropy 3.67
+(a) three components at (-2,0), (0,0), (2,0): unimodal, flat-topped density
+    BaM fit: Var_x / moment-matched Var_x = 0.95, |mu_x| = 0.18 (medians over 10 seeds)
 
-BaM fit after 100 iterations (seed 0):
-  Sigma =
-[[5.186 0.011]
- [0.011 1.   ]]
-  mu = [-0.244 -0.   ], |mu| = 0.244
-  relative Frobenius distance to the moment-matched covariance: 0.3999
+method                 step     sliced W2 (mean ± std)    TV(allocation, weights)    avg log p
+SVGD                      3            0.205 ± 0.003                      0.009       -3.390
+SVGD-AdaGrad            0.1            0.204 ± 0.004                      0.020       -3.398
+BaM                       -            0.450 ± 0.120                      0.128       -3.628
+BaM-init-only-SVGD        1            0.215 ± 0.019                      0.026       -3.400
+BaM-SVGD                0.3            0.232 ± 0.047                      0.037       -3.384
 
-Smoke test (seed 0)
-method                  mode_cov  mode_fracs              entropy  sliced_W2  avg_log_lik
-SVGD-vanilla                3/3  [0.22 0.55 0.23]    1.000    0.539     -3.175
-BaM-alone                   3/3  [0.3 0.3 0.4]    1.089    0.551     -4.277
-BaM-init-only-SVGD          3/3  [0.35 0.39 0.26]    1.085    0.315     -3.420
-BaM-SVGD                    3/3  [0.36 0.37 0.27]    1.089    0.255     -3.433
+(b) two components at (-a,0), (a,0); bimodal for a > 1
+    sliced W2 (mean over 10 seeds) | BaM fit: Var_x / moment-matched Var_x
 
-Full experiment: 4 methods x 10 seeds
-SVGD-vanilla           done (0.2s elapsed)
-BaM-alone              done (0.5s elapsed)
-BaM-init-only-SVGD     done (0.7s elapsed)
-BaM-SVGD               done (0.9s elapsed)
+    a                 SVGD         SVGD-AdaGrad                  BaM   BaM-init-only-SVGD             BaM-SVGD   BaM Var_x ratio
+  0.5                0.210                0.209                0.246                0.203                0.202              1.01
+    1                0.211                0.212                0.280                0.221                0.212              0.98
+  1.5                0.207                0.205                0.501                0.206                0.206              0.69
+    2                0.216                0.212                1.357                0.637                0.520              0.27
+  2.5                0.266                0.250                2.034                1.924                1.913              0.14
+    3                0.368                0.352                2.519                2.530                2.530              0.10
+    4                0.631                0.598                3.442                3.210                3.471              0.06
 
-method                  mode_cov (med/3)   even-split (entropy/ln3)    sliced_W2          avg_log_lik
---------------------------------------------------------------------------------------------------------------
-SVGD-vanilla             3/3  (3-3)   0.933 ± 0.015              0.527 ± 0.033     -3.211 ± 0.038
-BaM-alone                3/3  (3-3)   0.956 ± 0.041              0.450 ± 0.120     -3.628 ± 0.410
-BaM-init-only-SVGD       3/3  (3-3)   0.967 ± 0.032              0.365 ± 0.110     -3.443 ± 0.252
-BaM-SVGD                 3/3  (3-3)   0.988 ± 0.011              0.266 ± 0.068     -3.418 ± 0.123
-(mean ± std over seeds; std is the population std, ddof = 0)
-
-Failure case: two modes at (+-4, 0), unit covariance
-BaM fit after 100 iterations:
-  seed=0: mu = [-4.  0.], Sigma eigenvalues = [1. 1.]
-  seed=1: mu = [ 4. -0.], Sigma eigenvalues = [1. 1.]
-  seed=2: mu = [4. 0.], Sigma eigenvalues = [1. 1.]
-  seed=3: mu = [-4.  0.], Sigma eigenvalues = [1. 1.]
-  seed=4: mu = [-4.  0.], Sigma eigenvalues = [1. 1.]
-  (moment-matched Gaussian: mu = (0, 0), Sigma = diag(17, 1))
-None
-SVGD-vanilla          : mode_cov = 2/2,  sliced_W2 = 1.242 ± 0.100,  fractions = [0.53 0.47]
-BaM-alone             : mode_cov = 1/2,  sliced_W2 = 3.442 ± 0.063,  fractions = [0.7 0.3]
-BaM-init-only-SVGD    : mode_cov = 1/2,  sliced_W2 = 3.463 ± 0.038,  fractions = [0.7 0.3]
-BaM-SVGD              : mode_cov = 1/2,  sliced_W2 = 3.455 ± 0.031,  fractions = [0.7 0.3]
+elapsed 51s
 
 Figures and metrics written to results/exp2

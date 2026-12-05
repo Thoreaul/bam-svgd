@@ -1,59 +1,31 @@
-Smoke test, kappa = 100, seed 0
-method                        cov_err   mean_err   minor_sd/true   n_grads
-SVGD-vanilla                  0.004     0.010      1.086           5000
-SVGD-empirical-precond        0.079     0.018      2.851           5000
-BaM-alone                     0.159     0.024      0.953           5000
-BaM-SVGD                      0.025     0.019      0.969           5000
 
-Sweep: 4 methods x 4 kappas x 10 seeds
-kappa=    1.0 done (0.4s elapsed)
-kappa=   10.0 done (0.8s elapsed)
-kappa=  100.0 done (1.2s elapsed)
-   [diverged] SVGD-empirical-precond seed=0: FloatingPointError: particles contain NaN/Inf
-   [diverged] SVGD-empirical-precond seed=1: FloatingPointError: particles contain NaN/Inf
-   [diverged] SVGD-empirical-precond seed=2: LinAlgError: Singular matrix
-   [diverged] SVGD-empirical-precond seed=3: FloatingPointError: particles contain NaN/Inf
-   [diverged] SVGD-empirical-precond seed=4: FloatingPointError: particles contain NaN/Inf
-   [diverged] SVGD-empirical-precond seed=5: FloatingPointError: particles contain NaN/Inf
-   [diverged] SVGD-empirical-precond seed=6: FloatingPointError: particles contain NaN/Inf
-   [diverged] SVGD-empirical-precond seed=7: LinAlgError: Singular matrix
-   [diverged] SVGD-empirical-precond seed=8: FloatingPointError: particles contain NaN/Inf
-   [diverged] SVGD-empirical-precond seed=9: FloatingPointError: particles contain NaN/Inf
-kappa= 1000.0 done (1.5s elapsed)
+(a) d = 2, varying condition number
+whitened covariance error, median (IQR) over 10 seeds; tuned step size after @
 
- kappa  method                       cov_err (med, IQR)        div %    minor_sd/true
-----------------------------------------------------------------------------------------------------
-     1  SVGD-vanilla                 0.121  (IQR 0.048)           0%            0.963
-     1  SVGD-empirical-precond       0.107  (IQR 0.046)           0%            0.968
-     1  BaM-alone                    0.147  (IQR 0.059)           0%            0.967
-     1  BaM-SVGD                     0.157  (IQR 0.037)           0%            0.984
+   kappa                    SVGD            SVGD-AdaGrad          SVGD-empirical                     BaM                BaM-SVGD            Hessian-SVGD
+       1       0.128 (0.0032) @3      0.124 (0.086) @0.1       0.129 (0.0041) @3           0.208 (0.083)        0.143 (0.017) @1       0.128 (0.0032) @3
+      10     0.0777 (0.029) @0.3      0.116 (0.015) @0.1        0.104 [1 div] @1           0.208 (0.083)        0.143 (0.017) @1       0.122 (0.0033) @3
+     100       0.77 (0.24) @0.03     0.0832 (0.043) @0.1       4.23 [3 div] @0.1           0.208 (0.083)        0.143 (0.017) @1          0.731 (0.3) @3
+    1000       9.41 (2.8) @0.003       0.482 (0.22) @0.1        46 [3 div] @0.01           0.208 (0.083)        0.143 (0.017) @1             11.6 (5) @3
 
-    10  SVGD-vanilla                 0.225  (IQR 0.082)           0%            1.641
-    10  SVGD-empirical-precond       0.257  (IQR 0.063)           0%            1.795
-    10  BaM-alone                    0.166  (IQR 0.077)           0%            0.946
-    10  BaM-SVGD                     0.120  (IQR 0.100)           0%            0.971
 
-   100  SVGD-vanilla                 0.113  (IQR 0.088)           0%            1.070
-   100  SVGD-empirical-precond       0.137  (IQR 0.050)           0%            2.751
-   100  BaM-alone                    0.160  (IQR 0.112)           0%            0.945
-   100  BaM-SVGD                     0.111  (IQR 0.127)           0%            0.970
+secondary metric: relative Frobenius error, median over 10 seeds
 
-  1000  SVGD-vanilla                 diverged                   100%              -  
-  1000  SVGD-empirical-precond       diverged                   100%              -  
-  1000  BaM-alone                    0.156  (IQR 0.125)           0%            0.948
-  1000  BaM-SVGD                     0.112  (IQR 0.128)           0%            0.969
+   kappa                    SVGD            SVGD-AdaGrad          SVGD-empirical                     BaM                BaM-SVGD            Hessian-SVGD
+       1                  0.0907                  0.0878                  0.0915                   0.147                   0.101                  0.0907
+      10                   0.065                  0.0735          0.0913 [1 div]                   0.166                  0.0972                  0.0971
+     100                   0.132                  0.0529           0.136 [3 div]                    0.16                  0.0962                   0.132
+    1000                   0.156                   0.134           0.212 [3 div]                   0.156                  0.0957                   0.184
 
-H3: score evaluations needed to reach BaM-SVGD's final median cov error
-    (BaM-alone is measured on its iterate covariance Sigma_t, i.e. without
-     the 100-sample Monte Carlo error of its final particle set)
+(b) kappa = 100, varying dimension
+whitened covariance error, median (IQR) over 10 seeds; tuned step size after @
 
-   kappa     target (BaM-SVGD final)          vanilla     emp-precond       BaM-alone
-------------------------------------------------------------------------------------------
-       1                      0.1571                0               0               0  
-      10                      0.1201            never           never              20  
-     100                      0.1110             1300            3200              20  
-    1000                      0.1121            never           never              20  
+       d                    SVGD            SVGD-AdaGrad          SVGD-empirical                     BaM                BaM-SVGD            Hessian-SVGD
+       2       0.77 (0.24) @0.03     0.0832 (0.043) @0.1       4.23 [3 div] @0.1           0.208 (0.083)        0.143 (0.017) @1          0.731 (0.3) @3
+      10         3.05 (0.3) @0.1       1.75 (0.049) @0.1       2.62 (0.045) @0.3             1.01 (0.21)      0.927 (0.051) @0.3       1.82 (0.0089) @10
+      50        5.2 (0.021) @0.3       5.82 (0.042) @0.1       7.44 (0.094) @0.3             5.04 (0.17)        4.16 (0.11) @0.3          6.39 (0.37) @3
 
-('never' = not reached within the 5000-evaluation budget; median over seeds that reached it.)
+reference: n = 100 iid samples from the target give a whitened error of about 0.24 (d=2), 1.05 (d=10), 5.05 (d=50)
+elapsed 37s
 
 Figures and metrics written to results/exp1

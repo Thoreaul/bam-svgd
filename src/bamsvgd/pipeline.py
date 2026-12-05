@@ -3,7 +3,7 @@
 Stage 1 (warm-up). Run BaM to obtain a Gaussian approximation N(mu*, Sigma*).
 
 Stage 2 (particles). Draw n particles from N(mu*, Sigma*) and run SVGD with
-the Mahalanobis kernel ``exp(-(x-y)^T Sigma*^{-1} (x-y) / (2h))`` and the
+the Mahalanobis kernel ``exp(-(x-y)^T Sigma*^{-1} (x-y) / h)`` and the
 preconditioned update ``x <- x + eps * Sigma* phi(x)``.
 
 After the change of variables ``y = Sigma*^{-1/2} x`` the second stage is
@@ -63,6 +63,7 @@ def bam_svgd(
     init_jitter: float = 0.0,
     metric_jitter: float = 0.0,
     bandwidth_mult: float = 1.0,
+    kernel_width_factor: float = 1.0,
     record_bam_history: bool = False,
     callback: Callback | None = None,
 ) -> BaMSVGDResult:
@@ -88,6 +89,7 @@ def bam_svgd(
         init_jitter: Ridge added to Sigma* before sampling the initial particles.
         metric_jitter: Ridge added to Sigma* before inverting it for the kernel.
         bandwidth_mult: Multiplier on the Mahalanobis median-heuristic bandwidth.
+        kernel_width_factor: ``w`` in the kernel exponent (see :mod:`bamsvgd.kernels`).
         record_bam_history: Store BaM iterates in ``result.bam``.
         callback: Optional ``callback(t, X)`` after each SVGD iteration.
 
@@ -119,6 +121,7 @@ def bam_svgd(
         preconditioner=Sigma_star,
         A_inv=A_inv,
         bandwidth_mult=bandwidth_mult,
+        width_factor=kernel_width_factor,
         callback=callback,
     )
     return BaMSVGDResult(

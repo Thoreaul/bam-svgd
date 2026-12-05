@@ -9,14 +9,15 @@ Euclidean RBF kernel (vanilla SVGD)::
 Mahalanobis RBF kernel (preconditioned SVGD), with A_inv the inverse of the
 preconditioning matrix::
 
-    k(x, y) = exp(-(x - y)^T A_inv (x - y) / (2 h))
+    k(x, y) = exp(-(x - y)^T A_inv (x - y) / (w h))
 
-Note the two kernels use *different* bandwidth conventions (``h`` versus
-``2h`` in the exponent). This mirrors the original experiments exactly and is
-kept so that the published numbers are reproduced bit-for-bit. As a
-consequence, BaM-SVGD with bandwidth ``h`` is equivalent (after whitening by
-the preconditioner) to vanilla SVGD with bandwidth ``2h``; see
-``tests/test_svgd.py::test_whitening_equivalence``.
+The width factor ``w`` defaults to 1, so that the Mahalanobis kernel with
+``A_inv = I`` *is* the Euclidean kernel and, after whitening, BaM-SVGD is
+exactly vanilla SVGD with the same bandwidth (see
+``tests/test_kernels_svgd.py::test_whitening_equivalence``). The original
+course-project experiments used ``w = 2``, i.e. a Mahalanobis kernel twice as
+wide as the Euclidean one; ``experiments/original_protocol`` passes ``w = 2``
+explicitly to reproduce them.
 
 For both kernels the bandwidth is set by the median heuristic::
 
@@ -106,13 +107,17 @@ def svgd_direction_rbf(X: np.ndarray, scores: np.ndarray, h: float) -> np.ndarra
 
 
 def svgd_direction_mahalanobis(
-    X: np.ndarray, scores: np.ndarray, h: float, A_inv: np.ndarray
+    X: np.ndarray,
+    scores: np.ndarray,
+    h: float,
+    A_inv: np.ndarray,
+    width_factor: float = 1.0,
 ) -> np.ndarray:
-    """SVGD update direction with the Mahalanobis kernel ``exp(-r_A^2 / (2h))``.
+    """SVGD update direction with the Mahalanobis kernel ``exp(-r_A^2 / (w h))``.
 
-    Here ``r_A^2 = (x - y)^T A_inv (x - y)``. Since
-    ``grad_{x_j} k(x_j, x_i) = -(1/h) A_inv (x_j - x_i) k(x_j, x_i)``, the
-    repulsion term summed over ``j`` equals ``(1/h) A_inv (s_i x_i - (K X)_i)``.
+    Here ``r_A^2 = (x - y)^T A_inv (x - y)`` and ``w = width_factor``. Since
+    ``grad_{x_j} k(x_j, x_i) = -(2 / (w h)) A_inv (x_j - x_i) k(x_j, x_i)``, the
+    repulsion term summed over ``j`` equals ``(2 / (w h)) A_inv (s_i x_i - (K X)_i)``.
 
     The caller applies the preconditioner afterwards
     (``x <- x + eps * P phi``); this function returns ``phi`` only.
@@ -122,13 +127,17 @@ def svgd_direction_mahalanobis(
         scores: ``grad log p`` evaluated at the particles, shape ``(n, d)``.
         h: Bandwidth.
         A_inv: Symmetric matrix defining the metric, shape ``(d, d)``.
+        width_factor: ``w`` in the kernel exponent (1 = same convention as
+            :func:`svgd_direction_rbf`).
 
     Returns:
         Update direction, shape ``(n, d)``.
     """
     n = X.shape[0]
     sq = mahalanobis_sq_pairwise(X, A_inv)
-    K = np.exp(-sq / (2.0 * h))
+    K = np.exp(-sq / (width_factor * h))
     K_sum = K.sum(axis=1, keepdims=True)
-    repulsion = ((K_sum * X - K @ X) / h) @ A_inv
+    # Written as a division by (w h / 2) so that w = 2 reproduces the original
+    # implementation bit for bit.
+    repulsion = ((K_sum * X - K @ X) / (width_factor * h / 2.0)) @ A_inv
     return (K @ scores + repulsion) / n

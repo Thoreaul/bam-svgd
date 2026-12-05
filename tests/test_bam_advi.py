@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from bamsvgd import bam_step, bam_svgd, run_advi, run_bam
+from bamsvgd.metrics import cov_error_whitened
 
 
 def gaussian_target(d, seed=0):
@@ -84,3 +85,32 @@ def test_advi_recovers_diagonal_gaussian():
     np.testing.assert_allclose(res.mu, mu, atol=0.2)
     np.testing.assert_allclose(res.sigma**2, var, rtol=0.25)
     assert res.n_grads == 5000
+
+
+@pytest.mark.parametrize("rotate", [False, True])
+def test_bam_svgd_error_is_invariant_to_conditioning(rotate):
+    """Affine invariance: on N(0, Sigma) the whitened covariance error of BaM-SVGD
+    does not depend on the condition number of Sigma (BaM recovers Sigma to machine
+    precision, and the whitened SVGD stage is then the same for every Sigma)."""
+    Q, _ = np.linalg.qr(np.random.default_rng(7).normal(size=(2, 2)))
+    errors = []
+    for kappa in [1.0, 1e3, 1e6]:
+        Sigma = np.diag([1.0, 1.0 / kappa])
+        if rotate:
+            Sigma = Q @ Sigma @ Q.T
+        P = np.linalg.inv(Sigma)
+        res = bam_svgd(
+            lambda x, P=P: -(x @ P),
+            dim=2,
+            n_particles=100,
+            bam_iters=50,
+            bam_batch_size=20,
+            bam_lambda=40.0,
+            svgd_iters=40,
+            step_size=0.3,
+            rng_bam=np.random.default_rng(0),
+            rng_init=np.random.default_rng(1),
+            init_jitter=1e-12,
+        )
+        errors.append(cov_error_whitened(np.cov(res.X.T, bias=True), Sigma))
+    np.testing.assert_allclose(errors, errors[0], rtol=1e-5)

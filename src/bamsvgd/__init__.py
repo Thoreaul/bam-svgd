@@ -8,15 +8,22 @@ Public API
   Mahalanobis kernel.
 - :func:`bam_svgd` — the full two-stage method: BaM warm-up, then SVGD
   initialised from and preconditioned by the BaM Gaussian.
+- :func:`run_hessian_precond_svgd` — matrix-kernel SVGD with the averaged
+  Hessian as preconditioner (Wang et al., 2019), a curvature-based baseline.
 - :func:`run_advi` — mean-field ADVI baseline.
 """
 
 from .advi import ADVIResult, run_advi
 from .bam import BaMResult, bam_step, run_bam
 from .pipeline import BaMSVGDResult, bam_svgd
-from .svgd import run_empirical_precond_svgd, run_preconditioned_svgd, run_svgd
+from .svgd import (
+    run_empirical_precond_svgd,
+    run_hessian_precond_svgd,
+    run_preconditioned_svgd,
+    run_svgd,
+)
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 __all__ = [
     "ADVIResult",
@@ -27,6 +34,7 @@ __all__ = [
     "run_advi",
     "run_bam",
     "run_empirical_precond_svgd",
+    "run_hessian_precond_svgd",
     "run_preconditioned_svgd",
     "run_svgd",
 ]

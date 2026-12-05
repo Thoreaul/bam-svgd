@@ -1,4 +1,4 @@
-"""Experiment 1: ill-conditioned 2D Gaussian targets.
+"""Original course-project protocol. Experiment 1: ill-conditioned 2D Gaussian targets.
 
 Target: N(0, Sigma) with Sigma = R(pi/6) diag(1, 1/kappa) R(pi/6)^T and
 kappa in {1, 10, 100, 1000}.
@@ -16,8 +16,13 @@ Hypotheses:
   H2  BaM-SVGD beats SVGD preconditioned by the empirical particle covariance.
   H3  BaM-SVGD's particle covariance is more accurate than BaM-alone's iid samples.
 
+This script reproduces the numbers of the original notebooks exactly. It
+keeps that study's design choices, including a Mahalanobis kernel twice as wide
+as the Euclidean one (``KERNEL_WIDTH_FACTOR = 2``) and untuned step sizes; the
+revised comparison is in ``experiments/exp1_conditioning.py``.
+
 Usage:
-    python experiments/exp1_anisotropic_gaussian.py [--out DIR]
+    python -m experiments.original_protocol.exp1_anisotropic_gaussian [--out DIR]
 """
 
 from __future__ import annotations
@@ -29,15 +34,24 @@ import warnings
 import numpy as np
 from scipy.linalg import LinAlgWarning
 
-from _common import display_path, output_dir, plt, save_json, savefig, start_log, stop_log
 from bamsvgd import bam_svgd, run_bam, run_empirical_precond_svgd, run_svgd
 from bamsvgd.bam import bam_step
 from bamsvgd.metrics import cov_rel_error, empirical_moments, gaussian_fit_metrics
 from bamsvgd.targets import anisotropic_gaussian_cov, gaussian_score
+from experiments._common import (
+    display_path,
+    output_dir,
+    plt,
+    save_json,
+    savefig,
+    start_log,
+    stop_log,
+)
 
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
+KERNEL_WIDTH_FACTOR = 2.0  # original study: exp(-r^2 / 2h) for the Mahalanobis kernel
 D = 2
 N_PARTICLES = 100
 KAPPAS = [1.0, 10.0, 100.0, 1000.0]
@@ -94,8 +108,12 @@ def run_method(name, score, seed, snapshot_iters=()):
             rec(t, X)
             snap(t, X)
 
-        sampler = run_svgd if name == "SVGD-vanilla" else run_empirical_precond_svgd
-        X = sampler(score, X0, T_SVGD_BASELINE, STEP_SIZE, callback=cb)
+        if name == "SVGD-vanilla":
+            X = run_svgd(score, X0, T_SVGD_BASELINE, STEP_SIZE, callback=cb)
+        else:
+            X = run_empirical_precond_svgd(
+                score, X0, T_SVGD_BASELINE, STEP_SIZE, width_factor=KERNEL_WIDTH_FACTOR, callback=cb
+            )
         return dict(
             X=X,
             mu_hist=np.array(rec.mu),
@@ -136,6 +154,7 @@ def run_method(name, score, seed, snapshot_iters=()):
 
         res = bam_svgd(
             score,
+            kernel_width_factor=KERNEL_WIDTH_FACTOR,
             dim=D,
             n_particles=N_PARTICLES,
             bam_iters=T_BAM_WARMUP,
@@ -250,7 +269,7 @@ def robust_stats(values):
 
 
 def main(out_override=None):
-    out = output_dir("exp1", out_override)
+    out = output_dir("original_protocol/exp1", out_override)
     tee = start_log(out)
     summary = {}
     try:
@@ -511,5 +530,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    p.add_argument("--out", default=None, help="output directory (default: results/exp1)")
+    p.add_argument(
+        "--out", default=None, help="output directory (default: results/original_protocol/exp1)"
+    )
     main(p.parse_args().out)
