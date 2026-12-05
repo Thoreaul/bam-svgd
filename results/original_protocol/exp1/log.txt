@@ -7,8 +7,8 @@ BaM-SVGD                      0.025     0.019      0.969           5000
 
 Sweep: 4 methods x 4 kappas x 10 seeds
 kappa=    1.0 done (0.4s elapsed)
-kappa=   10.0 done (0.8s elapsed)
-kappa=  100.0 done (1.2s elapsed)
+kappa=   10.0 done (0.7s elapsed)
+kappa=  100.0 done (1.1s elapsed)
    [diverged] SVGD-empirical-precond seed=0: FloatingPointError: particles contain NaN/Inf
    [diverged] SVGD-empirical-precond seed=1: FloatingPointError: particles contain NaN/Inf
    [diverged] SVGD-empirical-precond seed=2: LinAlgError: Singular matrix
@@ -19,7 +19,7 @@ kappa=  100.0 done (1.2s elapsed)
    [diverged] SVGD-empirical-precond seed=7: LinAlgError: Singular matrix
    [diverged] SVGD-empirical-precond seed=8: FloatingPointError: particles contain NaN/Inf
    [diverged] SVGD-empirical-precond seed=9: FloatingPointError: particles contain NaN/Inf
-kappa= 1000.0 done (1.5s elapsed)
+kappa= 1000.0 done (1.4s elapsed)
 
  kappa  method                       cov_err (med, IQR)        div %    minor_sd/true
 ----------------------------------------------------------------------------------------------------
@@ -56,4 +56,4 @@ H3: score evaluations needed to reach BaM-SVGD's final median cov error
 
 ('never' = not reached within the 5000-evaluation budget; median over seeds that reached it.)
 
-Figures and metrics written to results/exp1
+Figures and metrics written to results/original_protocol/exp1

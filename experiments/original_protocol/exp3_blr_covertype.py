@@ -44,6 +44,7 @@ from experiments._common import (
     savefig,
     start_log,
     stop_log,
+    suptitle_above,
 )
 from experiments._covertype import DEFAULT_DATA, N_SUBSAMPLE, load_data
 
@@ -307,22 +308,28 @@ def figure_3a(sweep_a, map_acc, out):
             )
         ax.set_xticks(x)
         ax.set_xticklabels([f"{m:g}" for m in BANDWIDTH_MULTS])
-        ax.set_xlabel(r"bandwidth multiplier $h / h_{\mathrm{med}}$")
+        ax.set_xlabel("bandwidth relative to the median heuristic")
         ax.set_ylabel(ylabel)
         ax.legend(loc="lower left")
     axes[0].set_title("Test accuracy vs. bandwidth")
     axes[1].set_title("Test log-likelihood vs. bandwidth")
-    fig.suptitle(
-        "Figure 3a: kernel-bandwidth sensitivity on Covertype (mean ± std over 3 seeds)", y=1.02
+    suptitle_above(
+        fig,
+        "Figure 3a: kernel-bandwidth sensitivity on Covertype (mean ± std over 3 seeds)",
     )
-    fig.tight_layout()
     savefig(fig, out / "fig3a_bandwidth_sensitivity.png")
+
+
+def _tick(key):
+    """'lambda=5' -> 'λ = 5', 'lr=1e-2' -> 'learning rate 0.01'."""
+    name, value = key.split("=")
+    return f"λ = {value}" if name == "lambda" else f"learning rate {float(value):g}"
 
 
 def figure_3b(sweep_b, map_acc, out):
     fig, axes = plt.subplots(1, 2, figsize=(13, 4.8))
     for ax, name, title in [
-        (axes[0], "BaM", r"BaM across $\lambda$"),
+        (axes[0], "BaM", "BaM across λ"),
         (axes[1], "ADVI", "ADVI (Adam) across learning rates"),
     ]:
         labels = list(sweep_b[name])
@@ -336,16 +343,16 @@ def figure_3b(sweep_b, map_acc, out):
             edgecolor="k",
         )
         ax.set_xticks(np.arange(len(labels)))
-        ax.set_xticklabels(labels, rotation=10)
+        ax.set_xticklabels([_tick(k) for k in labels])
         ax.axhline(map_acc, color="gray", linestyle="--", alpha=0.6, label=f"MAP = {map_acc:.3f}")
         ax.set_ylim(0.65, 0.80)
         ax.set_ylabel("Test accuracy")
         ax.set_title(title)
         ax.legend(loc="lower right")
-    fig.suptitle(
-        "Figure 3b: warm-up robustness on Covertype (15,000 score evaluations each)", y=1.02
+    suptitle_above(
+        fig,
+        "Figure 3b: warm-up robustness on Covertype (15,000 score evaluations each)",
     )
-    fig.tight_layout()
     savefig(fig, out / "fig3b_warmup_robustness.png")
 
 

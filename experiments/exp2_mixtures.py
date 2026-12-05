@@ -45,12 +45,14 @@ from bamsvgd.metrics import mode_fractions, sliced_w2
 from bamsvgd.targets import GaussianMixture, collinear_gmm
 from experiments._common import (
     display_path,
+    load_json,
     output_dir,
     plt,
     save_json,
     savefig,
     start_log,
     stop_log,
+    suptitle_above,
 )
 
 # ---------------------------------------------------------------------------
@@ -380,18 +382,17 @@ def _panel(ax, X, gmm, grid, color, xlim, ylim):
 def figure_flat_top(res, gmm, out, seed=0):
     xlim, ylim = (-5, 5), (-3, 3)
     grid = _density(gmm, xlim, ylim)
-    fig, axes = plt.subplots(1, len(METHODS), figsize=(18, 3.6))
+    fig, axes = plt.subplots(1, len(METHODS), figsize=(18, 2.9))
     for ax, m in zip(axes, METHODS):
         _panel(ax, res[m]["_X"][seed], gmm, grid, COLORS[m], xlim, ylim)
         ax.set_title(
             f"{m}\nsliced W2 = {res[m]['sliced_w2_median']:.3f} (10-seed median)", fontsize=9
         )
-    fig.suptitle(
+    suptitle_above(
+        fig,
         f"Figure 2a: flat-topped three-component mixture, start (0,0), seed {seed} "
-        "(red x = component means)",
-        y=1.04,
+        "(red crosses = component means)",
     )
-    fig.tight_layout()
     savefig(fig, out / "fig2a_flat_top_particles.png")
 
 
@@ -419,7 +420,7 @@ def figure_sweep(res, fits, out):
                 label=m,
             )
         ax.axvline(1.0, color="gray", ls=":", alpha=0.7)
-        ax.set_xlabel("half-separation a (modes at ±a, unit variance)")
+        ax.set_xlabel("half-separation a (modes at −a and +a, unit variance)")
         ax.set_ylabel("sliced W2 to the target (median and IQR)")
         ax.set_title(title)
     top = max(ax.get_ylim()[1] for ax in axes[:2])
@@ -429,22 +430,21 @@ def figure_sweep(res, fits, out):
     ax = axes[2]
     ax.plot(a, [fits[x]["var_x_ratio_median"] for x in a], "o-", color=COLORS["BaM"], lw=2)
     ax.axhline(1.0, color="k", ls=":", lw=1)
-    ax.plot(a, 1.0 / (1.0 + a**2), "k--", lw=1, label="single-component fit: 1 / (1 + a²)")
+    ax.plot(a, 1.0 / (1.0 + a**2), "k--", lw=1, label="value if BaM fits one component exactly")
     ax.set_xlabel("half-separation a")
-    ax.set_ylabel("BaM Var_x / moment-matched Var_x (median)")
+    ax.set_ylabel("BaM variance along the mode axis\n(relative to the target's, median)")
     ax.set_title("What the BaM warm-up converges to")
     ax.legend(fontsize=8)
-    fig.suptitle(
+    suptitle_above(
+        fig,
         "Figure 2b: two-mode targets. From the centre of symmetry vanilla SVGD covers both modes; "
-        "from off-centre starts only SVGD-AdaGrad still does for a >= 3",
-        y=1.03,
+        "from off-centre starts only SVGD-AdaGrad still does for a ≥ 3",
     )
-    fig.tight_layout()
     savefig(fig, out / "fig2b_separation_sweep.png")
 
 
 def figure_failure(res, out, a_vals=(2.0, 4.0), start="(2,1)", seed=0):
-    fig, axes = plt.subplots(len(a_vals), len(METHODS), figsize=(18, 3.4 * len(a_vals)))
+    fig, axes = plt.subplots(len(a_vals), len(METHODS), figsize=(18, 2.3 * len(a_vals)))
     for i, a in enumerate(a_vals):
         g = two_mode(a)
         xlim, ylim = (-a - 4, a + 4), (-3.5, 3.5)
@@ -454,13 +454,51 @@ def figure_failure(res, out, a_vals=(2.0, 4.0), start="(2,1)", seed=0):
             if i == 0:
                 axes[i, j].set_title(m, fontsize=9)
         axes[i, 0].set_ylabel(f"a = {a:g}", fontsize=10)
-    fig.suptitle(
+    suptitle_above(
+        fig,
         f"Figure 2c: particles from the off-centre start {start}, seed {seed}, "
         f"at a = {a_vals[0]:g} and a = {a_vals[1]:g}",
-        y=1.02,
     )
-    fig.tight_layout()
     savefig(fig, out / "fig2c_failure_case.png")
+
+
+def _seed0(method, key, start, r):
+    """Seed-0 particles of one evaluated run, re-run with its tuned hyper-parameters."""
+    gmm = _target(key)
+    ref = gmm.sample(N_REFERENCE, np.random.default_rng(REFERENCE_SEED))
+    hp = None if r["step"] is None else (r["step"], r["bandwidth_mult"])
+    return sw2(method, gmm, ref, EVAL_SEEDS[0], STARTS[start], hp)[1]
+
+
+def figures_only(out_override=None):
+    """Redraw the figures from an existing metrics.json (re-runs only the plotted seed-0 runs)."""
+    out = output_dir("exp2", out_override)
+    m = load_json(out / "metrics.json")
+
+    def arrays(r):
+        return {
+            k: np.array([np.inf if x is None else x for x in v], float)
+            if isinstance(v, list)
+            else v
+            for k, v in r.items()
+        }
+
+    flat = m["flat_top_three_components"][CENTRE]
+    res_a = {
+        meth: {**arrays(r), "_X": [_seed0(meth, "flat", CENTRE, r)]} for meth, r in flat.items()
+    }
+    res_b, fits = {}, {}
+    for a in HALF_SEPARATIONS:
+        blk = m["separation_sweep"][f"a={a:g}"]
+        fits[a] = blk["bam_fit"]
+        res_b[a] = {st: {meth: arrays(r) for meth, r in blk[st].items()} for st in STARTS}
+    for a in (2.0, 4.0):
+        for meth, r in res_b[a]["(2,1)"].items():
+            r["_X"] = [_seed0(meth, a, "(2,1)", r)]
+    figure_flat_top(res_a, _target("flat"), out)
+    figure_sweep(res_b, fits, out)
+    figure_failure(res_b, out)
+    print(f"Figures written to {display_path(out)}")
 
 
 if __name__ == "__main__":
@@ -468,4 +506,8 @@ if __name__ == "__main__":
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     p.add_argument("--out", default=None, help="output directory (default: results/exp2)")
-    main(p.parse_args().out)
+    p.add_argument(
+        "--figures-only", action="store_true", help="redraw the figures from metrics.json"
+    )
+    a = p.parse_args()
+    figures_only(a.out) if a.figures_only else main(a.out)

@@ -52,7 +52,7 @@ with $k(x,y) = \exp\left(-(x-y)^\top(\Sigma^\*)^{-1}(x-y)/h\right)$ and $h$ set 
 
 Target $\mathcal N(0,\Sigma)$; 5,000 score evaluations, $n = 100$. The metric is the affine-invariant covariance error $\lVert\Sigma^{-1/2}\hat\Sigma\Sigma^{-1/2} - I\rVert_F$, which weighs all principal directions equally (100 iid draws from the target give about 0.24 in 2D). Step size and bandwidth tuned per method and target; median over 10 seeds:
 
-| $\kappa$ (d = 2) | SVGD | SVGD-AdaGrad | SVGD-empirical | Hessian-SVGD | BaM | **BaM-SVGD** |
+| κ (d = 2) | SVGD | SVGD-AdaGrad | SVGD-empirical | Hessian-SVGD | BaM | **BaM-SVGD** |
 |---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | 1    | 0.046 | **0.037** | 0.047 | 0.046 | 0.208 | 0.046 |
 | 10   | 0.058 | 0.039 | 0.104 (1/10 div.) | **0.038** | 0.208 | 0.046 |
@@ -61,7 +61,7 @@ Target $\mathcal N(0,\Sigma)$; 5,000 score evaluations, $n = 100$. The metric is
 
 BaM-SVGD's per-seed errors, and its tuned step size and bandwidth (3 and ×4), are the same at every $\kappa$: it needs no re-tuning as the target becomes ill-conditioned. Every other SVGD variant has to change its hyper-parameters with $\kappa$ (vanilla SVGD's step goes from 3 to 0.01) and still loses accuracy: at $\kappa = 1000$ the best of them is 3.7 times less accurate than BaM-SVGD. On well-conditioned targets ($\kappa \le 10$), AdaGrad SVGD and Hessian-SVGD are slightly better. All tuned SVGD variants beat BaM's own iid samples (0.208), because 100 SVGD particles approximate the target better than 100 independent draws. Hessian-SVGD uses the *exact* preconditioner $\Sigma^{-1}$ here, yet loses accuracy at large $\kappa$ because it starts from $\mathcal N(0, I)$, which in its whitened coordinates is very far from the target; BaM-SVGD's advantage comes from the combination of initialisation and metric.
 
-| d ($\kappa$ = 100) | SVGD | SVGD-AdaGrad | SVGD-empirical | Hessian-SVGD | BaM | **BaM-SVGD** | 100 iid draws |
+| d (κ = 100) | SVGD | SVGD-AdaGrad | SVGD-empirical | Hessian-SVGD | BaM | **BaM-SVGD** | 100 iid draws |
 |---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | 10 | 1.91 | 0.84 | 1.57 (1/10 div.) | 0.60 | 1.01 | **0.35** | 1.05 |
 | 50 | 5.20 | 4.68 | 4.08 | **2.14** | 5.04 | 2.49 | 5.05 |
@@ -84,7 +84,7 @@ Both targets are symmetric about the origin, so a method started from $\mathcal 
 
 **(b) Separation sweep**, two components at $(\pm a, 0)$ with unit variance (bimodal for $a > 1$). Number of runs (out of 20, the two off-centre starts pooled) with at least 30% of the particles in each mode:
 
-| $a$ | SVGD | SVGD-AdaGrad | BaM | BaM-SVGD |
+| a | SVGD | SVGD-AdaGrad | BaM | BaM-SVGD |
 |---:|:---:|:---:|:---:|:---:|
 | ≤ 1.5 | 20 | 20 | 20 | 20 |
 | 2 | 20 | 20 | 0 | 20 |
@@ -94,13 +94,13 @@ Both targets are symmetric about the origin, so a method started from $\mathcal 
 
 <p align="center"><img src="results/exp2/fig2b_separation_sweep.png" width="100%"></p>
 
-From $a = 2$ on, BaM's fit shrinks to a single component (right panel: its variance approaches $1/(1+a^2)$ of the moment-matched one). BaM-SVGD starts from that fit but its SVGD stage still moves half of the particles to the other mode up to $a = 2.5$, and in half of the runs at $a = 3$; at $a = 4$ it stays in one mode. Vanilla SVGD covers both modes for every $a$ only when it starts exactly at the centre of symmetry (left panel); from the off-centre starts it fails from $a = 3$ on. SVGD with AdaGrad step sizes covers both modes from every start. In this regime the tuned kernels are very narrow (often the smallest bandwidth on the grid), where SVGD behaves increasingly like independent gradient ascent of the particles.
+From $a = 2$ on, BaM's fit shrinks to a single component (right panel: its variance along the mode axis approaches that of one component, $1/(1+a^2)$ of the target's). BaM-SVGD starts from that fit but its SVGD stage still moves half of the particles to the other mode up to $a = 2.5$, and in half of the runs at $a = 3$; at $a = 4$ it stays in one mode. Vanilla SVGD covers both modes for every $a$ only when it starts exactly at the centre of symmetry (left panel); from the off-centre starts it fails from $a = 3$ on. SVGD with AdaGrad step sizes covers both modes from every start. In this regime the tuned kernels are very narrow (often the smallest bandwidth on the grid), where SVGD behaves increasingly like independent gradient ascent of the particles.
 
 ### Experiment 3: Bayesian logistic regression on Covertype ([`exp3_covertype.py`](experiments/exp3_covertype.py))
 
 Posterior over $\beta\in\mathbb R^{55}$ (54 features + intercept, $\mathcal N(0, I)$ prior), 40,000 training rows, 5,000 validation rows (tuning only), 5,000 test rows. Every method gets **35,000 score evaluations** on mini-batches of 200 and returns 100 samples. Ground truth: 4 chains of full-batch HMC (max split-$\hat R$ = 1.007, min ESS = 1,037). Hyper-parameters (step size, bandwidth, $\lambda$, learning rate) tuned on validation log-likelihood; mean ± std over 5 seeds:
 
-| Method | Mean error ↓ | mean \|log(sd / sd_HMC)\| ↓ | mean log(sd / sd_HMC) | Test accuracy | Test log-lik. |
+| Method | Mean error ↓ | Marginal-sd error ↓ | Marginal-sd bias | Test accuracy | Test log-lik. |
 |---|:---:|:---:|:---:|:---:|:---:|
 | SVGD | 49.6 ± 9.6 | 1.21 | +1.21 | 0.713 | −0.559 |
 | SVGD-AdaGrad | 45.3 ± 2.4 | 0.88 | +0.83 | 0.713 | −0.554 |
@@ -110,7 +110,7 @@ Posterior over $\beta\in\mathbb R^{55}$ (54 features + intercept, $\mathcal N(0,
 | ADVI (mean-field) | **9.0 ± 3.1** | 1.04 | −1.03 | **0.745** | **−0.531** |
 | 100 iid draws from the HMC moments | 0.75 | 0.06 | 0.00 | 0.747 | −0.530 |
 
-"Mean error" is the Mahalanobis distance $\lVert\Sigma_\text{HMC}^{-1/2}(\hat\mu - \mu_\text{HMC})\rVert$, i.e. measured in posterior standard deviations; the sd columns average over the 55 coordinates (negative = too narrow).
+**Mean error** is the Mahalanobis distance between the estimated and the HMC posterior mean, $\lVert\Sigma_\text{HMC}^{-1/2}(\hat\mu - \mu_\text{HMC})\rVert$, i.e. measured in posterior standard deviations. **Marginal-sd error** is the average over the 55 coordinates of $\lvert\log(\hat\sigma_j/\sigma_{\text{HMC},j})\rvert$ (0 = exact marginal spreads); **marginal-sd bias** is the same average without the absolute value (negative = too narrow, positive = too wide).
 
 BaM-SVGD is the only method that is accurate in both the mean and the marginal spreads: it is as close to the posterior mean as ADVI, about 4–5 times closer than any other SVGD variant, and its spreads are as accurate as BaM's. Mean-field ADVI matches it on the mean and on predictive metrics but under-disperses by a factor of about $e$; the SVGD variants started from $\mathcal N(0, I)$ remain too wide. With mini-batch gradients, no method gets within a few posterior standard deviations of the posterior mean at this budget (the posterior is very concentrated with $N = 40{,}000$).
 
@@ -148,7 +148,7 @@ pytest -m "not slow"                             # unit tests (seconds)
 pytest                                           # + full reproduction of every reported number (~30 min)
 ```
 
-Each script writes `log.txt`, `metrics.json` and figures to `results/expN/`.
+Each script writes `log.txt`, `metrics.json` and figures to `results/expN/`; `--figures-only` redraws the figures from an existing `metrics.json` in seconds.
 
 **Original course-project protocol.** `experiments/original_protocol/` contains the three original experiments unchanged in design (including the factor-2 kernel width and fixed step sizes); `python -m experiments.original_protocol.exp1_anisotropic_gaussian` etc. regenerate `results/original_protocol/`. `tests/test_reproduction.py` checks every number printed in the original Colab notebooks at the precision it was printed with.
 

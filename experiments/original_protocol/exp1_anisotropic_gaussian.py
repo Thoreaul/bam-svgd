@@ -46,6 +46,7 @@ from experiments._common import (
     savefig,
     start_log,
     stop_log,
+    suptitle_above,
 )
 
 # ---------------------------------------------------------------------------
@@ -429,8 +430,8 @@ def figure_1a(results, out):
                 )
     ax.set_xticks(np.log10(KAPPAS))
     ax.set_xticklabels([f"{int(k)}" for k in KAPPAS])
-    ax.set_xlabel(r"Condition number $\kappa$")
-    ax.set_ylabel(r"$\|\hat\Sigma - \Sigma\|_F \,/\, \|\Sigma\|_F$")
+    ax.set_xlabel("condition number κ")
+    ax.set_ylabel("relative covariance error")
     ax.set_yscale("log")
     ax.set_ylim(1e-2, 1e1)
     ax.axhline(DIVERGENCE_THRESHOLD, color="gray", linestyle=":", alpha=0.5)
@@ -462,11 +463,11 @@ def figure_1b(results, out, kappa=100.0):
     warm_end = T_BAM_WARMUP * BAM_BATCH
     ax.axvline(warm_end, color="gray", linestyle=":", alpha=0.7)
     ax.text(warm_end + 50, 1.6, "BaM warm-up ends\n(BaM-SVGD)", fontsize=8, color="gray", va="top")
-    ax.set_xlabel("Score evaluations")
-    ax.set_ylabel("Relative cov error (n = 100 particles)")
+    ax.set_xlabel("score evaluations")
+    ax.set_ylabel("relative covariance error (n = 100 particles)")
     ax.set_yscale("log")
     ax.set_ylim(5e-2, 3)
-    ax.set_title(rf"Figure 1b: trajectories at $\kappa$ = {kappa:.0f} (shaded = IQR over 10 seeds)")
+    ax.set_title(f"Figure 1b: trajectories at κ = {kappa:.0f} (shaded = IQR over 10 seeds)")
     ax.legend()
     fig.tight_layout()
     savefig(fig, out / "fig1b_trajectories_kappa100.png")
@@ -518,11 +519,11 @@ def figure_1c(out, kappa=100.0, seed=0):
             ax.set_title(label, fontsize=9)
             if j == 0:
                 ax.set_ylabel(name, fontsize=10)
-    fig.suptitle(
-        rf"Figure 1c: particles at $\kappa$ = {kappa:.0f}, seed {seed} (black = true 2$\sigma$ contour)",
-        y=0.995,
+    suptitle_above(
+        fig,
+        f"Figure 1c: particles at κ = {kappa:.0f}, seed {seed} "
+        "(black ellipse = target contour at two standard deviations)",
     )
-    fig.tight_layout()
     savefig(fig, out / "fig1c_particle_grid.png")
 
 

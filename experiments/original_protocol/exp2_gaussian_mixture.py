@@ -50,6 +50,7 @@ from experiments._common import (
     savefig,
     start_log,
     stop_log,
+    suptitle_above,
 )
 
 # ---------------------------------------------------------------------------
@@ -324,7 +325,7 @@ def _panel(ax, X, gmm, grid, color, xlim=(-5, 5), ylim=(-3, 3)):
 
 def figure_2a(results, gmm, out, seeds=(0, 3, 7)):
     grid = _density_grid(gmm)
-    fig, axes = plt.subplots(4, 3, figsize=(13, 14))
+    fig, axes = plt.subplots(4, 3, figsize=(13, 10.5))
     for i, name in enumerate(METHOD_ORDER):
         for j, s in enumerate(seeds):
             _panel(axes[i, j], results[name][s]["X"], gmm, grid, COLORS[name])
@@ -332,10 +333,9 @@ def figure_2a(results, gmm, out, seeds=(0, 3, 7)):
                 axes[i, j].set_title(f"seed = {s}")
             if j == 0:
                 axes[i, j].set_ylabel(name, fontsize=10)
-    fig.suptitle(
-        "Figure 2a: 100-particle approximations for three seeds (red x = mode centres)", y=0.995
+    suptitle_above(
+        fig, "Figure 2a: 100-particle approximations for three seeds (red crosses = mode centres)"
     )
-    fig.tight_layout()
     savefig(fig, out / "fig2a_particle_grid.png")
 
 
@@ -374,20 +374,20 @@ def figure_2b(results, out):
         patch.set_facecolor(COLORS[name])
         patch.set_alpha(0.65)
     ax.set_xticks(np.arange(len(METHOD_ORDER)))
-    ax.set_xticklabels([n.replace("-", "\n") for n in METHOD_ORDER], fontsize=8)
-    ax.set_ylabel("TV distance from uniform (1/3, 1/3, 1/3)")
+    ax.set_xticklabels(METHOD_ORDER, fontsize=8, rotation=12)
+    ax.set_ylabel("distance from an even split across the modes\n(total variation)")
     ax.set_title("Mode balance across seeds (lower = more balanced)")
     ax.set_ylim(-0.02, 0.75)
-    fig.suptitle(
-        "Figure 2b: how evenly does each method split particles across the three modes?", y=1.02
+    suptitle_above(
+        fig,
+        "Figure 2b: how evenly does each method split particles across the three modes?",
     )
-    fig.tight_layout()
     savefig(fig, out / "fig2b_mode_summary.png")
 
 
 def figure_2c(results, gmm, out, seed=0, iters=(0, 5, 15, 40)):
-    grid = _density_grid(gmm, (-9, 9), (-4, 4))
-    fig, axes = plt.subplots(2, 4, figsize=(16, 8))
+    grid = _density_grid(gmm, (-6, 6), (-4, 4))
+    fig, axes = plt.subplots(2, 4, figsize=(16, 5.6))
     for i, name in enumerate(["BaM-init-only-SVGD", "BaM-SVGD"]):
         for j, t in enumerate(iters):
             _panel(
@@ -396,19 +396,18 @@ def figure_2c(results, gmm, out, seed=0, iters=(0, 5, 15, 40)):
                 gmm,
                 grid,
                 COLORS[name],
-                (-9, 9),
+                (-6, 6),
                 (-4, 4),
             )
             if i == 0:
                 axes[i, j].set_title("init (after warm-up)" if t == 0 else f"SVGD iter {t}")
             if j == 0:
                 axes[i, j].set_ylabel(name, fontsize=10)
-    fig.suptitle(
+    suptitle_above(
+        fig,
         f"Figure 2c: particle evolution from the same initialisation (seed {seed})\n"
-        "the two rows differ only in the SVGD kernel / preconditioner",
-        y=0.99,
+        "the two rows differ only in the SVGD kernel and preconditioner",
     )
-    fig.tight_layout()
     savefig(fig, out / "fig2c_evolution.png")
 
 
@@ -424,12 +423,11 @@ def figure_2d(results, gmm, results_far, far, out, seed=0):
         axes[0, j].set_title(name, fontsize=9)
     axes[0, 0].set_ylabel("separation 2\n(BaM fits a wide Gaussian)", fontsize=9)
     axes[1, 0].set_ylabel("separation 4\n(BaM locks onto one mode)", fontsize=9)
-    fig.suptitle(
+    suptitle_above(
+        fig,
         f"Figure 2d: where BaM-SVGD breaks down (seed {seed})\n"
         "when the BaM warm-up collapses onto one mode, BaM-SVGD inherits the failure",
-        y=1.0,
     )
-    fig.tight_layout()
     savefig(fig, out / "fig2d_failure_case.png")
 
 

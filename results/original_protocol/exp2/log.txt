@@ -22,7 +22,7 @@ Full experiment: 4 methods x 10 seeds
 SVGD-vanilla           done (0.2s elapsed)
 BaM-alone              done (0.5s elapsed)
 BaM-init-only-SVGD     done (0.7s elapsed)
-BaM-SVGD               done (0.9s elapsed)
+BaM-SVGD               done (1.0s elapsed)
 
 method                  mode_cov (med/3)   even-split (entropy/ln3)    sliced_W2          avg_log_lik
 --------------------------------------------------------------------------------------------------------------
@@ -46,4 +46,4 @@ BaM-alone             : mode_cov = 1/2,  sliced_W2 = 3.442 ± 0.063,  fractions 
 BaM-init-only-SVGD    : mode_cov = 1/2,  sliced_W2 = 3.463 ± 0.038,  fractions = [0.7 0.3]
 BaM-SVGD              : mode_cov = 1/2,  sliced_W2 = 3.455 ± 0.031,  fractions = [0.7 0.3]
 
-Figures and metrics written to results/exp2
+Figures and metrics written to results/original_protocol/exp2

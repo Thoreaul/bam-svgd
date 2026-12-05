@@ -53,6 +53,7 @@ from bamsvgd.metrics import cov_error_whitened, cov_rel_error, empirical_moments
 from bamsvgd.targets import anisotropic_gaussian_cov, gaussian_score
 from experiments._common import (
     display_path,
+    load_json,
     output_dir,
     plt,
     save_json,
@@ -332,8 +333,8 @@ def figure_kappa(res, out):
     _errorbar_panel(ax, res, KAPPAS_2D, xs, floor=[np.sqrt(6 / N_PARTICLES)] * len(xs))
     ax.set_xticks(xs)
     ax.set_xticklabels([f"{int(k)}" for k in KAPPAS_2D])
-    ax.set_xlabel(r"condition number $\kappa$ (d = 2)")
-    ax.set_ylabel(r"$\|\Sigma^{-1/2}\hat\Sigma\Sigma^{-1/2} - I\|_F$")
+    ax.set_xlabel("condition number κ (d = 2)")
+    ax.set_ylabel("whitened covariance error")
     ax.set_yscale("log")
     ax.set_title(
         "Figure 1a: whitened covariance error vs. conditioning (5,000 score evaluations,\n"
@@ -375,16 +376,16 @@ def figure_trajectories(hps, out, kappa=1000.0):
                 np.nanmedian(C, axis=0),
                 lw=2,
                 color=COLORS[m],
-                label=f"{m} (step {hps[m][0]:g}, bandwidth x{hps[m][1]:g})",
+                label=f"{m} (step {hps[m][0]:g}, bandwidth ×{hps[m][1]:g})",
             )
     bam_err = np.median([errors("BaM", Sigma, s)[0] for s in EVAL_SEEDS])
     ax.axhline(bam_err, color=COLORS["BaM"], ls="--", lw=1.5, label="BaM, 100 iid samples (final)")
     ax.axvline(T_BAM_WARMUP * BAM_BATCH, color="gray", ls=":", alpha=0.7)
     ax.set_xlabel("score evaluations")
-    ax.set_ylabel(r"$\|\Sigma^{-1/2}\hat\Sigma\Sigma^{-1/2} - I\|_F$ of the particles")
+    ax.set_ylabel("whitened covariance error of the particles")
     ax.set_yscale("log")
     ax.set_title(
-        rf"Figure 1b: convergence at $\kappa$ = {kappa:g}, tuned hyper-parameters (median over 10 seeds)"
+        f"Figure 1b: convergence at κ = {kappa:g}, tuned hyper-parameters (median over 10 seeds)"
     )
     ax.legend(fontsize=8)
     fig.tight_layout()
@@ -397,8 +398,8 @@ def figure_dims(res, out):
     _errorbar_panel(ax, res, DIMS, xs, floor=[np.sqrt(d * (d + 1) / N_PARTICLES) for d in DIMS])
     ax.set_xticks(xs)
     ax.set_xticklabels([str(d) for d in DIMS])
-    ax.set_xlabel(rf"dimension d ($\kappa$ = {KAPPA_DIMS:g})")
-    ax.set_ylabel(r"$\|\Sigma^{-1/2}\hat\Sigma\Sigma^{-1/2} - I\|_F$")
+    ax.set_xlabel(f"dimension d (κ = {KAPPA_DIMS:g})")
+    ax.set_ylabel("whitened covariance error")
     ax.set_yscale("log")
     ax.set_title("Figure 1c: whitened covariance error vs. dimension (n = 100, 5,000 evaluations)")
     ax.legend(loc="upper left", fontsize=8, ncol=2)
@@ -406,9 +407,42 @@ def figure_dims(res, out):
     savefig(fig, out / "fig1c_cov_error_vs_dimension.png")
 
 
+def _per_seed_arrays(r):
+    return {
+        k: np.array([np.inf if x is None else x for x in v], float) if isinstance(v, list) else v
+        for k, v in r.items()
+    }
+
+
+def figures_only(out_override=None):
+    """Redraw the figures from an existing metrics.json (re-runs only Figure 1b's trajectories)."""
+    out = output_dir("exp1", out_override)
+    m = load_json(out / "metrics.json")
+    res_kappa = {
+        k: {meth: _per_seed_arrays(r) for meth, r in m["kappa_sweep_d2"][f"kappa={k:g}"].items()}
+        for k in KAPPAS_2D
+    }
+    res_dim = {
+        d: {
+            meth: _per_seed_arrays(r) for meth, r in m["dimension_sweep_kappa100"][f"d={d}"].items()
+        }
+        for d in DIMS
+    }
+    figure_kappa(res_kappa, out)
+    figure_trajectories(
+        {meth: (r["step"], r["bandwidth_mult"]) for meth, r in res_kappa[1000.0].items()}, out
+    )
+    figure_dims(res_dim, out)
+    print(f"Figures written to {display_path(out)}")
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     p.add_argument("--out", default=None, help="output directory (default: results/exp1)")
-    main(p.parse_args().out)
+    p.add_argument(
+        "--figures-only", action="store_true", help="redraw the figures from metrics.json"
+    )
+    a = p.parse_args()
+    figures_only(a.out) if a.figures_only else main(a.out)

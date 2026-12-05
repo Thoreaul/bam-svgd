@@ -90,6 +90,25 @@ def save_json(obj, path: Path) -> None:
         f.write("\n")
 
 
+def suptitle_above(fig, text: str, pad: float = 0.012, **kw) -> None:
+    """Lay the figure out, then put ``text`` just above the panels and their titles.
+
+    ``fig.suptitle`` at a fixed height leaves a gap above panels whose aspect is
+    fixed (``set_aspect("equal")``); this places the title from the drawn layout.
+    """
+    fig.tight_layout()
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    inv = fig.transFigure.inverted()
+    top = max(inv.transform(ax.get_tightbbox(renderer).corners())[:, 1].max() for ax in fig.axes)
+    fig.suptitle(text, y=top + pad, va="bottom", **kw)
+
+
+def load_json(path: Path):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
 def savefig(fig, path: Path) -> None:
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)

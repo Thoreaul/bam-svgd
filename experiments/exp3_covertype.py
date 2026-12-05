@@ -61,12 +61,14 @@ from bamsvgd.metrics import predictive_accuracy, predictive_log_likelihood
 from bamsvgd.targets import blr_neg_hessian, blr_score
 from experiments._common import (
     display_path,
+    load_json,
     output_dir,
     plt,
     save_json,
     savefig,
     start_log,
     stop_log,
+    suptitle_above,
 )
 from experiments._covertype import DEFAULT_DATA, load_data
 
@@ -453,7 +455,7 @@ def figure_main(res, floor, out):
     x = np.arange(len(METHODS))
     for ax, key, label in [
         (axes[0], "mean_err_sd", "posterior-mean error (posterior sds)"),
-        (axes[1], "sd_log_err", "mean |log(sd / sd_HMC)|"),
+        (axes[1], "sd_log_err", "marginal-sd error (0 = exact)"),
     ]:
         vals = [res[m]["mean_std"][key] for m in METHODS]
         ax.bar(
@@ -473,12 +475,11 @@ def figure_main(res, floor, out):
         ax.legend(fontsize=8)
     axes[0].set_title("Accuracy of the posterior mean")
     axes[1].set_title("Accuracy of the marginal standard deviations")
-    fig.suptitle(
+    suptitle_above(
+        fig,
         "Figure 3a: posterior accuracy against an HMC reference on Covertype "
         "(35,000 score evaluations, tuned on validation data; mean ± std, 5 seeds)",
-        y=1.02,
     )
-    fig.tight_layout()
     savefig(fig, out / "fig3a_posterior_accuracy.png")
 
 
@@ -500,12 +501,21 @@ def figure_bandwidth(bw, out):
     axes[0].set_ylabel("test accuracy")
     axes[1].set_ylabel("posterior-mean error (posterior sds)")
     axes[1].set_yscale("log")
-    fig.suptitle(
+    suptitle_above(
+        fig,
         "Figure 3b: kernel-bandwidth sensitivity around the tuned settings (mean over 5 seeds)",
-        y=1.02,
     )
-    fig.tight_layout()
     savefig(fig, out / "fig3b_bandwidth_sensitivity.png")
+
+
+def figures_only(out_override=None):
+    """Redraw the figures from an existing metrics.json."""
+    out = output_dir("exp3", out_override)
+    m = load_json(out / "metrics.json")
+    bw = {meth: {float(c): v for c, v in r.items()} for meth, r in m["bandwidth"].items()}
+    figure_main(m["main"], m["iid_reference_100_draws"], out)
+    figure_bandwidth(bw, out)
+    print(f"Figures written to {display_path(out)}")
 
 
 if __name__ == "__main__":
@@ -517,5 +527,11 @@ if __name__ == "__main__":
     )
     p.add_argument("--out", default=None, help="output directory (default: results/exp3)")
     p.add_argument("--recompute-reference", action="store_true", help="rerun HMC even if cached")
+    p.add_argument(
+        "--figures-only", action="store_true", help="redraw the figures from metrics.json"
+    )
     a = p.parse_args()
-    main(a.data, a.out, a.recompute_reference)
+    if a.figures_only:
+        figures_only(a.out)
+    else:
+        main(a.data, a.out, a.recompute_reference)
