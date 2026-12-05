@@ -120,18 +120,6 @@ Bandwidth sensitivity around the tuned settings (test accuracy for bandwidths ×
 
 ---
 
-## What changed from the course report
-
-The original notebooks are kept and reproduced exactly (see below). Re-running the comparisons fairly changed several conclusions:
-
-1. **Kernel width.** The original BaM-SVGD kernel was $\exp(-r^2/2h)$ against $\exp(-r^2/h)$ for vanilla SVGD. All methods now share one kernel and tune its bandwidth.
-2. **Step sizes.** The original runs used one fixed step size for all methods. In Experiment 1 this made vanilla SVGD diverge at $\kappa = 1000$; tuned, it converges, but remains 3.7 times less accurate than BaM-SVGD. In Experiment 2 the original advantage of BaM-SVGD on the flat-topped mixture disappears.
-3. **Metric.** The original relative Frobenius error $\lVert\hat\Sigma-\Sigma\rVert_F/\lVert\Sigma\rVert_F$ is dominated by the largest eigenvalue and nearly blind to the minor axis at $\kappa = 1000$; the affine-invariant error replaces it (the original metric is still recorded in `results/exp1/metrics.json`).
-
-Also new: AdaGrad and Hessian-preconditioned SVGD baselines, matched budgets in Experiment 3 (originally 20,000 evaluations for SVGD against 35,000 for BaM-SVGD), a validation/test split for tuning, an HMC reference posterior, dimension scaling, the separation sweep with off-centre starts, and 5 instead of 3 seeds on Covertype.
-
-An intermediate version of this re-evaluation tuned step sizes but not bandwidths, started every method at the centre of the symmetric targets, and used grids that capped the step size at 10. That understated BaM-SVGD: its Covertype marginals looked too narrow (mean log sd ratio −0.59, now −0.15) and it appeared to fail on two modes from $a = 2.5$ on. These are the checks worth applying to any such comparison.
-
 ## Limitations
 
 - BaM-SVGD inherits the single-Gaussian warm-up; on well-separated modes ($a = 4$ in Experiment 2b) it stays in one mode, and SVGD with AdaGrad step sizes is more robust.
