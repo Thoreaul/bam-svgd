@@ -32,9 +32,15 @@ Metrics (against the HMC reference mean m and covariance S):
                     signed average of log(sd_j / sd_ref_j) (negative = too narrow)
   * test accuracy and test log-likelihood of the posterior predictive
 
+Wall-clock time (--timing-only): re-runs each method's 5 evaluation runs with
+the hyper-parameters already tuned in metrics.json, with one BLAS thread for
+every method, and writes timing.json. Times depend on the machine and
+complement, not replace, the matched budget of score evaluations.
+
 Usage:
     python scripts/download_data.py
     python -m experiments.exp3_covertype [--data PATH] [--out DIR] [--recompute-reference]
+    python -m experiments.exp3_covertype --timing-only
 """
 
 from __future__ import annotations
@@ -48,6 +54,7 @@ from pathlib import Path
 import numpy as np
 from scipy.special import expit
 from sklearn.linear_model import LogisticRegression
+from threadpoolctl import threadpool_limits
 
 from bamsvgd import (
     bam_svgd,
@@ -61,6 +68,7 @@ from bamsvgd.metrics import predictive_accuracy, predictive_log_likelihood
 from bamsvgd.targets import blr_neg_hessian, blr_score
 from experiments._common import (
     display_path,
+    environment,
     load_json,
     output_dir,
     plt,
@@ -172,10 +180,11 @@ def hmc_reference(X, y, cache: Path, recompute=False):
     x0 = (
         beta_map + rng.standard_normal((HMC_CHAINS, X.shape[1])) @ np.linalg.cholesky(laplace_cov).T
     )
-    t0 = time.time()
+    t0 = time.perf_counter()
     res = run_hmc(
         lpg, x0, HMC_WARMUP, HMC_SAMPLES, laplace_cov, rng, n_leapfrog=HMC_LEAPFROG, step_size=0.3
     )
+    seconds = time.perf_counter() - t0
     draws = res.samples.reshape(-1, X.shape[1])
     diag = {
         "max_rhat": float(split_rhat(res.samples).max()),
@@ -185,10 +194,10 @@ def hmc_reference(X, y, cache: Path, recompute=False):
     print(
         f"HMC reference: {HMC_CHAINS} chains x {HMC_SAMPLES} draws, step {res.step_size:.3f}, "
         f"acceptance {res.accept_rate:.2f}, max split-Rhat {diag['max_rhat']:.4f}, "
-        f"min ESS {diag['min_ess']:.0f}, {time.time() - t0:.0f}s"
+        f"min ESS {diag['min_ess']:.0f}, {seconds:.0f}s"
     )
     mean, cov = draws.mean(0), np.cov(draws.T)
-    np.savez(cache, key=key, mean=mean, cov=cov, **diag)
+    np.savez(cache, key=key, mean=mean, cov=cov, seconds=seconds, **diag)
     return mean, cov, diag
 
 
@@ -518,6 +527,76 @@ def figures_only(out_override=None):
     print(f"Figures written to {display_path(out)}")
 
 
+def timing_only(data_path=None, out_override=None):
+    """Wall-clock time of each method's evaluation runs, at the tuned hyper-parameters.
+
+    Re-runs the 5 evaluation runs of every method with the hyper-parameters
+    stored in metrics.json (no tuning), one BLAS thread for every method, and
+    writes timing.json and timing_log.txt. Each run's metrics are compared with
+    the committed ones to confirm that the timed runs are the reported runs.
+    """
+    out = output_dir("exp3", out_override)
+    committed = load_json(out / "metrics.json")
+    tee = start_log(out, "timing_log.txt")
+    try:
+        with threadpool_limits(limits=1):
+            X_tr, y_tr, X_va, y_va, X_te, y_te = split_data(
+                Path(data_path) if data_path else DEFAULT_DATA
+            )
+            cache = out / "hmc_reference.npz"
+            ref_mean, ref_cov, _ = hmc_reference(X_tr, y_tr, cache)
+            with np.load(cache) as z:
+                hmc_seconds = float(z["seconds"]) if "seconds" in z.files else None
+            ev = Evaluator(X_va, y_va, X_te, y_te, ref_mean, ref_cov)
+            prob = Problem(X_tr, y_tr)
+            env = environment()
+            print(
+                f"Wall-clock time per run at the tuned hyper-parameters "
+                f"({BUDGET:,} score evaluations, {N_PARTICLES} samples), one BLAS thread"
+            )
+            print(f"machine: {env['processor']} | {env['platform']}")
+            print(f"python {env['python']}, numpy {env['numpy']}, BLAS: {env['blas']}\n")
+            print(
+                f"{'method':<14s} {'median (s)':>11s} {'min-max (s)':>16s}   same metrics as committed"
+            )
+            res = {}
+            for m in METHODS:
+                hp = committed["main"][m]["hyperparameters"]
+                secs, worst = [], 0.0
+                for s, ref_row in zip(EVAL_SEEDS, committed["main"][m]["per_seed"]):
+                    t0 = time.perf_counter()
+                    X = safe_run(prob, m, s, hp)
+                    secs.append(time.perf_counter() - t0)
+                    row = ev.metrics(X)
+                    worst = max(
+                        worst,
+                        max(abs(row[k] - ref_row[k]) / max(abs(ref_row[k]), 1e-12) for k in row),
+                    )
+                res[m] = {
+                    "hyperparameters": hp,
+                    "seconds_per_seed": secs,
+                    "seconds_median": float(np.median(secs)),
+                    "max_rel_diff_vs_committed_metrics": worst,
+                }
+                print(
+                    f"{m:<14s} {np.median(secs):>11.2f} {min(secs):>7.2f} - {max(secs):<7.2f}"
+                    f"   max relative difference {worst:.1e}"
+                )
+            if hmc_seconds is not None:
+                print(
+                    f"\nHMC reference ({HMC_CHAINS} chains x {HMC_SAMPLES} draws after "
+                    f"{HMC_WARMUP} warm-up, full-batch gradients): {hmc_seconds:.0f}s, "
+                    "recorded when the reference was computed with --recompute-reference"
+                )
+            save_json(
+                {"environment": env, "methods": res, "hmc_reference_seconds": hmc_seconds},
+                out / "timing.json",
+            )
+            print(f"\nTiming written to {display_path(out)}")
+    finally:
+        stop_log(tee)
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -530,8 +609,15 @@ if __name__ == "__main__":
     p.add_argument(
         "--figures-only", action="store_true", help="redraw the figures from metrics.json"
     )
+    p.add_argument(
+        "--timing-only",
+        action="store_true",
+        help="time the evaluation runs at the tuned hyper-parameters (writes timing.json)",
+    )
     a = p.parse_args()
     if a.figures_only:
         figures_only(a.out)
+    elif a.timing_only:
+        timing_only(a.data, a.out)
     else:
         main(a.data, a.out, a.recompute_reference)

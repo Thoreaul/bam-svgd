@@ -1,0 +1,101 @@
+{
+  "environment": {
+    "python": "3.13.18",
+    "numpy": "2.5.3",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "processor": "x86_64",
+    "blas": "openblas 0.3.34.106.0, 1 thread(s)"
+  },
+  "methods": {
+    "SVGD": {
+      "hyperparameters": {
+        "step": 0.0001,
+        "bw": 8.0
+      },
+      "seconds_per_seed": [
+        0.2511638369999787,
+        0.2395402390000072,
+        0.25236227899995356,
+        0.24320014699998183,
+        0.24770194100000253
+      ],
+      "seconds_median": 0.24770194100000253,
+      "max_rel_diff_vs_committed_metrics": 0.0
+    },
+    "SVGD-AdaGrad": {
+      "hyperparameters": {
+        "step": 0.03,
+        "bw": 2.0
+      },
+      "seconds_per_seed": [
+        0.2883561040000018,
+        0.26303669099996796,
+        0.27811302300000307,
+        0.2554827820000014,
+        0.27843812600002593
+      ],
+      "seconds_median": 0.27811302300000307,
+      "max_rel_diff_vs_committed_metrics": 0.0
+    },
+    "Hessian-SVGD": {
+      "hyperparameters": {
+        "step": 0.03,
+        "bw": 4.0
+      },
+      "seconds_per_seed": [
+        0.4297479589999966,
+        0.3767822479999836,
+        0.3753168630000232,
+        0.38475952400000324,
+        0.3778614100000368
+      ],
+      "seconds_median": 0.3778614100000368,
+      "max_rel_diff_vs_committed_metrics": 0.0
+    },
+    "BaM-SVGD": {
+      "hyperparameters": {
+        "lam": 5.0,
+        "step": 0.1,
+        "bw": 2.0
+      },
+      "seconds_per_seed": [
+        0.3992284009999594,
+        0.40398991399996476,
+        0.4073671689999969,
+        0.39655046500001845,
+        0.40908145800000284
+      ],
+      "seconds_median": 0.40398991399996476,
+      "max_rel_diff_vs_committed_metrics": 0.0
+    },
+    "BaM": {
+      "hyperparameters": {
+        "lam": 5.0
+      },
+      "seconds_per_seed": [
+        0.6067640900000129,
+        0.6130762810000192,
+        0.612914461999992,
+        0.6095957180000369,
+        0.6183461530000045
+      ],
+      "seconds_median": 0.612914461999992,
+      "max_rel_diff_vs_committed_metrics": 0.0
+    },
+    "ADVI": {
+      "hyperparameters": {
+        "lr": 0.01
+      },
+      "seconds_per_seed": [
+        1.325117301999967,
+        1.236565645999974,
+        1.2601006620000135,
+        1.238788483999997,
+        1.2502884259999973
+      ],
+      "seconds_median": 1.2502884259999973,
+      "max_rel_diff_vs_committed_metrics": 0.0
+    }
+  },
+  "hmc_reference_seconds": 227.408885628
+}

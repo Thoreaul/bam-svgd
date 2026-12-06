@@ -58,8 +58,8 @@ def display_path(path: Path) -> str:
         return str(path)
 
 
-def start_log(out: Path) -> Tee:
-    tee = Tee(out / "log.txt")
+def start_log(out: Path, name: str = "log.txt") -> Tee:
+    tee = Tee(out / name)
     sys.stdout = tee
     return tee
 
@@ -112,3 +112,30 @@ def load_json(path: Path):
 def savefig(fig, path: Path) -> None:
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
+
+
+def environment() -> dict:
+    """Python, NumPy and BLAS versions and the machine, for reporting timings."""
+    import platform
+
+    import numpy as np
+
+    blas = "unknown"
+    try:
+        from threadpoolctl import threadpool_info
+
+        info = [i for i in threadpool_info() if i.get("user_api") == "blas"]
+        if info:
+            blas = (
+                f"{info[0].get('internal_api')} {info[0].get('version')}, "
+                f"{info[0].get('num_threads')} thread(s)"
+            )
+    except ImportError:
+        pass
+    return {
+        "python": platform.python_version(),
+        "numpy": np.__version__,
+        "platform": platform.platform(),
+        "processor": platform.processor() or platform.machine(),
+        "blas": blas,
+    }

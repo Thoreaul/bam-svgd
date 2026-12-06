@@ -1,0 +1,16 @@
+HMC reference loaded from results/exp3/hmc_reference.npz
+Wall-clock time per run at the tuned hyper-parameters (35,000 score evaluations, 100 samples), one BLAS thread
+machine: x86_64 | Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39
+python 3.13.18, numpy 2.5.3, BLAS: openblas 0.3.34.106.0, 1 thread(s)
+
+method          median (s)      min-max (s)   same metrics as committed
+SVGD                  0.25    0.24 - 0.25      max relative difference 0.0e+00
+SVGD-AdaGrad          0.28    0.26 - 0.29      max relative difference 0.0e+00
+Hessian-SVGD          0.38    0.38 - 0.43      max relative difference 0.0e+00
+BaM-SVGD              0.40    0.40 - 0.41      max relative difference 0.0e+00
+BaM                   0.61    0.61 - 0.62      max relative difference 0.0e+00
+ADVI                  1.25    1.24 - 1.33      max relative difference 0.0e+00
+
+HMC reference (4 chains x 2500 draws after 500 warm-up, full-batch gradients): 227s, recorded when the reference was computed with --recompute-reference
+
+Timing written to results/exp3

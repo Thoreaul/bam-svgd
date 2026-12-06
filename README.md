@@ -100,19 +100,21 @@ From $a = 2$ on, BaM's fit shrinks to a single component (right panel: its varia
 
 Posterior over $\beta\in\mathbb R^{55}$ (54 features + intercept, $\mathcal N(0, I)$ prior), 40,000 training rows, 5,000 validation rows (tuning only), 5,000 test rows. Every method gets **35,000 score evaluations** on mini-batches of 200 and returns 100 samples. Ground truth: 4 chains of full-batch HMC (max split-$\hat R$ = 1.007, min ESS = 1,037). Hyper-parameters (step size, bandwidth, $\lambda$, learning rate) tuned on validation log-likelihood; mean ± std over 5 seeds:
 
-| Method | Mean error ↓ | Marginal-sd error ↓ | Marginal-sd bias | Test accuracy | Test log-lik. |
-|---|:---:|:---:|:---:|:---:|:---:|
-| SVGD | 49.6 ± 9.6 | 1.21 | +1.21 | 0.713 | −0.559 |
-| SVGD-AdaGrad | 45.3 ± 2.4 | 0.88 | +0.83 | 0.713 | −0.554 |
-| Hessian-SVGD | 39.7 ± 2.5 | 1.29 | +1.28 | 0.740 | −0.537 |
-| **BaM-SVGD** | **9.5 ± 1.0** | **0.17** | −0.15 | **0.746** | **−0.531** |
-| BaM | 17.9 ± 1.5 | **0.17** | +0.10 | **0.746** | −0.534 |
-| ADVI (mean-field) | **9.0 ± 3.1** | 1.04 | −1.03 | **0.745** | **−0.531** |
-| 100 iid draws from the HMC moments | 0.75 | 0.06 | 0.00 | 0.747 | −0.530 |
+| Method | Mean error ↓ | Marginal-sd error ↓ | Marginal-sd bias | Test accuracy | Test log-lik. | Time per run |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|
+| SVGD | 49.6 ± 9.6 | 1.21 | +1.21 | 0.713 | −0.559 | 0.25 s |
+| SVGD-AdaGrad | 45.3 ± 2.4 | 0.88 | +0.83 | 0.713 | −0.554 | 0.28 s |
+| Hessian-SVGD | 39.7 ± 2.5 | 1.29 | +1.28 | 0.740 | −0.537 | 0.38 s |
+| **BaM-SVGD** | **9.5 ± 1.0** | **0.17** | −0.15 | **0.746** | **−0.531** | 0.40 s |
+| BaM | 17.9 ± 1.5 | **0.17** | +0.10 | **0.746** | −0.534 | 0.61 s |
+| ADVI (mean-field) | **9.0 ± 3.1** | 1.04 | −1.03 | **0.745** | **−0.531** | 1.25 s |
+| 100 iid draws from the HMC moments | 0.75 | 0.06 | 0.00 | 0.747 | −0.530 | |
 
 **Mean error** is the Mahalanobis distance between the estimated and the HMC posterior mean, $\lVert\Sigma_\text{HMC}^{-1/2}(\hat\mu - \mu_\text{HMC})\rVert$, i.e. measured in posterior standard deviations. **Marginal-sd error** is the average over the 55 coordinates of $\lvert\log(\hat\sigma_j/\sigma_{\text{HMC},j})\rvert$ (0 = exact marginal spreads); **marginal-sd bias** is the same average without the absolute value (negative = too narrow, positive = too wide).
 
 BaM-SVGD is the only method that is accurate in both the mean and the marginal spreads: it is as close to the posterior mean as ADVI, about 4–5 times closer than any other SVGD variant, and its spreads are as accurate as BaM's. Mean-field ADVI matches it on the mean and on predictive metrics but under-disperses by a factor of about $e$; the SVGD variants started from $\mathcal N(0, I)$ remain too wide. With mini-batch gradients, no method gets within a few posterior standard deviations of the posterior mean at this budget (the posterior is very concentrated with $N = 40{,}000$).
+
+**Time per run** is the median wall-clock time of the 5 evaluation runs at the tuned settings, with one BLAS thread for every method ([`results/exp3/timing_log.txt`](results/exp3/timing_log.txt), which also records the machine). It complements the matched budget of score evaluations: at the same budget, a BaM-SVGD run costs 1.6 times as much time as a vanilla SVGD run, and less than BaM alone or ADVI, whose many small steps carry more per-step overhead in this pure-NumPy implementation. The HMC reference took 227 s, several hundred times longer than any of the approximate methods.
 
 <p align="center"><img src="results/exp3/fig3a_posterior_accuracy.png" width="90%"></p>
 
@@ -124,7 +126,7 @@ Bandwidth sensitivity around the tuned settings (test accuracy for bandwidths ×
 
 - BaM-SVGD inherits the single-Gaussian warm-up; on well-separated modes ($a = 4$ in Experiment 2b) it stays in one mode, and SVGD with AdaGrad step sizes is more robust.
 - Tuned values on the edge of their grids: Hessian-SVGD's step size (10, the largest value) at $\kappa \ge 100$ in Experiment 1; in Experiment 2, the smallest bandwidth (1/32) for several methods on well-separated modes and the largest (8) for the BaM-initialised methods on near-Gaussian targets; vanilla SVGD on Covertype (step $10^{-4}$, bandwidth ×8), where a check beyond the grid (steps down to $10^{-5}$, bandwidths up to ×128) found no better validation log-likelihood.
-- Hessian-SVGD's Hessian evaluations are not charged to its budget, which favours it.
+- Hessian-SVGD's Hessian evaluations are not charged to its budget of score evaluations, which favours it; its time per run in Experiment 3 includes them.
 - Gaussian targets in Experiment 1 are synthetic; Experiment 3 uses a single real posterior.
 
 ---
@@ -143,6 +145,7 @@ python scripts/download_data.py                  # Covertype, 8 MB, SHA-256 chec
 python -m experiments.exp1_conditioning          # ~5 min
 python -m experiments.exp2_mixtures              # ~15 min on 2 cores
 python -m experiments.exp3_covertype             # ~6 min (+4 min for HMC if the cached reference is removed)
+python -m experiments.exp3_covertype --timing-only   # <1 min, timings depend on the machine
 
 pytest -m "not slow"                             # unit tests (seconds)
 pytest                                           # + full reproduction of every reported number (~30 min)
