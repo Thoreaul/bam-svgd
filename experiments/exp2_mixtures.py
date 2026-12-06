@@ -1,4 +1,4 @@
-"""Experiment 2 (revised protocol): Gaussian-mixture targets.
+"""Experiment 2: Gaussian-mixture targets.
 
 (a) Flat-topped mixture. Equal-weight mixture of N((-2,0), I), N((0,0), I),
     N((2,0), I). Its density has a single mode (at the origin) and a flat top,

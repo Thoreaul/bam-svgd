@@ -1,4 +1,4 @@
-"""Experiment 3 (revised protocol): Bayesian logistic regression on Covertype.
+"""Experiment 3: Bayesian logistic regression on Covertype.
 
 Posterior. p(beta | X, y) ∝ N(beta; 0, I) prod_i sigmoid(y_i beta^T x_i) over
 40,000 training rows (54 features + intercept, d = 55). The 10,000 held-out rows

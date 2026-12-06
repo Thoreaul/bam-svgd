@@ -53,9 +53,9 @@ def run_svgd(
 
         x_i <- x_i + step_size * phi(x_i)
 
-    This is the implementation used by the original-protocol experiments. The
-    revised experiments run vanilla SVGD through :func:`run_preconditioned_svgd`
-    with ``P = A_inv = I``, so that every SVGD variant shares one code path.
+    The experiments run vanilla SVGD through :func:`run_preconditioned_svgd`
+    with ``P = A_inv = I`` instead, so that every SVGD variant shares one code
+    path; this standalone version is kept for direct use.
 
     Args:
         score_fn: Maps particles ``(n, d)`` to ``grad log p``, shape ``(n, d)``.

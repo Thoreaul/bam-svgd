@@ -1,4 +1,4 @@
-"""Regression tests for the revised experiments.
+"""Regression tests for the reported experiment results.
 
 Two kinds of check, chosen by how reproducible each experiment is across machines:
 

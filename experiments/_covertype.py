@@ -1,4 +1,4 @@
-"""Covertype loading shared by the original and revised Experiment 3."""
+"""Covertype loading for Experiment 3."""
 
 from __future__ import annotations
 

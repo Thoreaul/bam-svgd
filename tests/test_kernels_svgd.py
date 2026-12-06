@@ -111,7 +111,7 @@ def test_whitening_equivalence(setup, w):
     x <- x + eps A phi_A(x), the induced update on y is exactly vanilla SVGD on
     the whitened target with the RBF kernel exp(-||y - y'||^2 / (w h)) and
     scores A^{1/2} grad_x log p. With the default w = 1 the two methods use the
-    same bandwidth; the original protocol (w = 2) corresponds to bandwidth 2h.
+    same bandwidth; w = 2 corresponds to bandwidth 2h.
     """
     X, scores, A, A_inv = setup
     h = 0.8

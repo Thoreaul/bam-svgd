@@ -14,10 +14,8 @@ preconditioning matrix::
 The width factor ``w`` defaults to 1, so that the Mahalanobis kernel with
 ``A_inv = I`` *is* the Euclidean kernel and, after whitening, BaM-SVGD is
 exactly vanilla SVGD with the same bandwidth (see
-``tests/test_kernels_svgd.py::test_whitening_equivalence``). The original
-course-project experiments used ``w = 2``, i.e. a Mahalanobis kernel twice as
-wide as the Euclidean one; ``experiments/original_protocol`` passes ``w = 2``
-explicitly to reproduce them.
+``tests/test_kernels_svgd.py::test_whitening_equivalence``). ``w = 2`` gives a
+Mahalanobis kernel twice as wide as the Euclidean one.
 
 For both kernels the bandwidth is set by the median heuristic::
 
@@ -137,7 +135,6 @@ def svgd_direction_mahalanobis(
     sq = mahalanobis_sq_pairwise(X, A_inv)
     K = np.exp(-sq / (width_factor * h))
     K_sum = K.sum(axis=1, keepdims=True)
-    # Written as a division by (w h / 2) so that w = 2 reproduces the original
-    # implementation bit for bit.
+    # Gradient of the kernel: d/dx_j k(x_j, x_i) = -2 A_inv (x_j - x_i) k / (w h).
     repulsion = ((K_sum * X - K @ X) / (width_factor * h / 2.0)) @ A_inv
     return (K @ scores + repulsion) / n

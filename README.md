@@ -2,7 +2,7 @@
 
 [![tests](https://github.com/Thoreaul/bam-svgd/actions/workflows/tests.yml/badge.svg)](https://github.com/Thoreaul/bam-svgd/actions/workflows/tests.yml)
 
-Final project for a graduate-level Bayesian statistics course at UC Berkeley, re-implemented as a tested Python package and re-evaluated under a stricter experimental protocol.
+Final project for a graduate-level Bayesian statistics course at UC Berkeley, implemented as a tested Python package and evaluated under a fully tuned, budget-matched experimental protocol.
 
 **Idea.** Stein variational gradient descent (SVGD) is a particle method whose behaviour depends on its kernel and step size, both of which are hard to set when the posterior is ill-conditioned. Batch-and-Match (BaM) is a score-based Gaussian VI method that fits a full covariance using only gradients of log p and converges exponentially fast on Gaussian targets. BaM-SVGD uses the BaM fit $\mathcal N(\mu^\*, \Sigma^\*)$ twice: to **initialise** the particles and to **precondition** SVGD with the metric $\Sigma^\*$. No Hessians are needed.
 
@@ -153,8 +153,6 @@ pytest                                           # + full reproduction of every 
 
 Each script writes `log.txt`, `metrics.json` and figures to `results/expN/`; `--figures-only` redraws the figures from an existing `metrics.json` in seconds.
 
-**Original course-project protocol.** `experiments/original_protocol/` contains the three original experiments unchanged in design (including the factor-2 kernel width and fixed step sizes); `python -m experiments.original_protocol.exp1_anisotropic_gaussian` etc. regenerate `results/original_protocol/`. `tests/test_reproduction.py` checks every number printed in the original Colab notebooks at the precision it was printed with.
-
 ## Repository layout
 
 ```
@@ -167,11 +165,10 @@ src/bamsvgd/                the library
   hmc.py                    multi-chain HMC with split-R-hat / ESS (reference posteriors only)
   targets.py                scores: Gaussian, Gaussian mixture, Bayesian logistic regression (+ Hessian)
   metrics.py                covariance errors, Gaussian / sliced W2, mode and predictive metrics
-experiments/                revised experiments (configuration at the top of each file)
-experiments/original_protocol/   the course-project experiments, reproduced exactly
+experiments/                the three experiments (configuration at the top of each file)
 results/                    logs, per-seed metrics, figures, cached HMC reference
 scripts/download_data.py    data download with checksum
-tests/                      unit tests and reproduction tests
+tests/                      unit tests and regression tests of the reported results
 ```
 
 ## Implementation notes

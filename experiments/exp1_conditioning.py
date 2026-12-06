@@ -1,4 +1,4 @@
-"""Experiment 1 (revised protocol): sensitivity to the conditioning of the target.
+"""Experiment 1: sensitivity to the conditioning of the target.
 
 Targets. Centred Gaussians N(0, Sigma).
   * d = 2:  Sigma = R(pi/6) diag(1, 1/kappa) R(pi/6)^T, kappa in {1, 10, 100, 1000}
@@ -18,8 +18,8 @@ Methods.
 Metric. The affine-invariant covariance error
 ||Sigma^{-1/2} Sigma_hat Sigma^{-1/2} - I||_F, which weighs every principal
 direction equally (iid samples of size n give about sqrt(d(d+1)/n)). The
-relative Frobenius error ||Sigma_hat - Sigma||_F / ||Sigma||_F used in the
-original protocol is also recorded; at large kappa it is dominated by the
+relative Frobenius error ||Sigma_hat - Sigma||_F / ||Sigma||_F is also
+recorded as a secondary metric; at large kappa it is dominated by the
 largest eigenvalue and nearly ignores the minor axis.
 
 Fairness. All SVGD variants share one implementation and one kernel convention
