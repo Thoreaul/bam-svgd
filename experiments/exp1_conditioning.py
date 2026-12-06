@@ -52,7 +52,12 @@ from bamsvgd import (
 from bamsvgd.metrics import cov_error_whitened, cov_rel_error, empirical_moments
 from bamsvgd.targets import anisotropic_gaussian_cov, gaussian_score
 from experiments._common import (
+    METHOD_STYLE,
+    PAGE_WIDTH,
+    REFERENCE_COLOR,
+    SIZE_NOTE,
     display_path,
+    line_style,
     load_json,
     output_dir,
     plt,
@@ -88,14 +93,6 @@ T_SVGD_AFTER_WARMUP = (BUDGET - T_BAM_WARMUP * BAM_BATCH) // N_PARTICLES  # 40
 
 METHODS = ["SVGD", "SVGD-AdaGrad", "SVGD-empirical", "BaM", "BaM-SVGD", "Hessian-SVGD"]
 TUNED = [m for m in METHODS if m != "BaM"]
-COLORS = {
-    "SVGD": "#d62728",
-    "SVGD-AdaGrad": "#e377c2",
-    "SVGD-empirical": "#ff7f0e",
-    "BaM": "#2ca02c",
-    "BaM-SVGD": "#1f77b4",
-    "Hessian-SVGD": "#7f7f7f",
-}
 
 
 def make_target(d: int, kappa: float) -> np.ndarray:
@@ -287,8 +284,10 @@ def main(out_override=None):
 # Figures
 # ---------------------------------------------------------------------------
 def _errorbar_panel(ax, results, keys, xs, floor=None):
-    jit = np.linspace(-0.08, 0.08, len(METHODS))
+    """Median and IQR per method; a partially diverged setting is an open marker."""
+    jit = np.linspace(-0.04, 0.04, len(METHODS))
     for j, m in enumerate(METHODS):
+        st = line_style(m)
         errs = [results[k][m]["whitened_err_per_seed"] for k in keys]
         with np.errstate(invalid="ignore"), warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)
@@ -297,58 +296,59 @@ def _errorbar_panel(ax, results, keys, xs, floor=None):
             hi = np.array([np.percentile(e, 75) for e in errs])
         v = np.isfinite(med) & np.isfinite(lo) & np.isfinite(hi)
         x = np.asarray(xs, float) + jit[j]
-        ax.errorbar(
-            x[v],
-            med[v],
-            yerr=[med[v] - lo[v], hi[v] - med[v]],
-            marker="o",
-            lw=2,
-            capsize=3,
-            color=COLORS[m],
-            label=m,
-        )
-        # Partially diverged settings: plot the median of the finite runs as an open marker.
+        ax.errorbar(x[v], med[v], yerr=[med[v] - lo[v], hi[v] - med[v]], **st)
         for xi, e, ok in zip(x, errs, v):
             if not ok and np.any(np.isfinite(e)):
                 n_div = int((~np.isfinite(e)).sum())
-                fin = np.median(e[np.isfinite(e)])
-                ax.scatter(
-                    xi, fin, marker="o", facecolors="none", edgecolors=COLORS[m], s=60, zorder=5
+                # diverged runs count as the worst, as in the tables
+                fin = np.median(np.where(np.isfinite(e), e, np.inf))
+                ax.plot(
+                    xi,
+                    fin,
+                    ls="none",
+                    marker=st["marker"],
+                    mfc="white",
+                    mec=st["color"],
+                    ms=st["ms"] + 1,
+                    zorder=st["zorder"],
                 )
                 ax.annotate(
-                    f"{n_div}/10 div.",
+                    f"{n_div} of {len(e)} runs diverged",
                     (xi, fin),
                     textcoords="offset points",
-                    xytext=(6, 4),
-                    fontsize=7,
-                    color=COLORS[m],
+                    xytext=(-5, 0),
+                    ha="right",
+                    va="center",
+                    fontsize=SIZE_NOTE,
+                    color=st["color"],
                 )
     if floor is not None:
-        ax.plot(xs, floor, "k:", lw=1.2, label="n = 100 iid samples (expected)")
+        ax.plot(xs, floor, ls=":", color=REFERENCE_COLOR, lw=1, zorder=1, label="100 iid draws")
+
+
+def _legend_right(ax):
+    ax.legend(loc="center left", bbox_to_anchor=(1.01, 0.5), handlelength=1.8)
 
 
 def figure_kappa(res, out):
-    fig, ax = plt.subplots(figsize=(8.5, 5))
+    fig, ax = plt.subplots(figsize=(PAGE_WIDTH - 1.4, 2.6))
     xs = np.log10(KAPPAS_2D)
     _errorbar_panel(ax, res, KAPPAS_2D, xs, floor=[np.sqrt(6 / N_PARTICLES)] * len(xs))
     ax.set_xticks(xs)
     ax.set_xticklabels([f"{int(k)}" for k in KAPPAS_2D])
     ax.set_xlabel("condition number κ (d = 2)")
-    ax.set_ylabel("whitened covariance error")
+    ax.set_ylabel("whitened covariance error\n(median and IQR, 10 seeds)")
     ax.set_yscale("log")
-    ax.set_title(
-        "Figure 1a: whitened covariance error vs. conditioning (5,000 score evaluations,\n"
-        "step size and bandwidth tuned per method and target; median and IQR over 10 seeds)"
-    )
-    ax.legend(loc="upper left", fontsize=8, ncol=2)
-    fig.tight_layout()
+    ax.margins(x=0.06)
+    ax.set_title("BaM-SVGD's error does not change with the condition number")
+    _legend_right(ax)
     savefig(fig, out / "fig1a_cov_error_vs_kappa.png")
 
 
 def figure_trajectories(hps, out, kappa=1000.0):
     """Whitened covariance error of the particles vs. score evaluations at kappa = 1000."""
     Sigma = make_target(2, kappa)
-    fig, ax = plt.subplots(figsize=(8.5, 5))
+    fig, ax = plt.subplots(figsize=(PAGE_WIDTH - 1.4, 2.6))
     for m in [m for m in METHODS if m != "BaM"]:
         curves = []
         for s in EVAL_SEEDS:
@@ -369,41 +369,43 @@ def figure_trajectories(hps, out, kappa=1000.0):
         C[~np.isfinite(C)] = np.nan
         start = T_BAM_WARMUP * BAM_BATCH if m == "BaM-SVGD" else 0
         xs = start + N_PARTICLES * np.arange(1, C.shape[1] + 1)
+        st = {**line_style(m), "marker": None}
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)
-            ax.plot(
-                xs,
-                np.nanmedian(C, axis=0),
-                lw=2,
-                color=COLORS[m],
-                label=f"{m} (step {hps[m][0]:g}, bandwidth ×{hps[m][1]:g})",
-            )
+            ax.plot(xs, np.nanmedian(C, axis=0), **st)
     bam_err = np.median([errors("BaM", Sigma, s)[0] for s in EVAL_SEEDS])
-    ax.axhline(bam_err, color=COLORS["BaM"], ls="--", lw=1.5, label="BaM, 100 iid samples (final)")
-    ax.axvline(T_BAM_WARMUP * BAM_BATCH, color="gray", ls=":", alpha=0.7)
-    ax.set_xlabel("score evaluations")
-    ax.set_ylabel("whitened covariance error of the particles")
-    ax.set_yscale("log")
-    ax.set_title(
-        f"Figure 1b: convergence at κ = {kappa:g}, tuned hyper-parameters (median over 10 seeds)"
+    ax.axhline(bam_err, color=METHOD_STYLE["BaM"]["color"], ls="--", lw=1.1, label="BaM (final)")
+    ax.axvline(T_BAM_WARMUP * BAM_BATCH, color=REFERENCE_COLOR, ls=":", lw=0.8)
+    ax.annotate(
+        "BaM-SVGD's warm-up ends",
+        (T_BAM_WARMUP * BAM_BATCH, 1),
+        xycoords=("data", "axes fraction"),
+        textcoords="offset points",
+        xytext=(3, -2),
+        va="top",
+        fontsize=SIZE_NOTE,
+        color=REFERENCE_COLOR,
     )
-    ax.legend(fontsize=8)
-    fig.tight_layout()
+    ax.set_xlabel("score evaluations")
+    ax.set_ylabel("whitened covariance error\n(median over 10 seeds)")
+    ax.set_yscale("log")
+    ax.set_title(f"At κ = {kappa:g}, BaM-SVGD reaches the lowest error within the budget")
+    _legend_right(ax)
     savefig(fig, out / "fig1b_trajectories_kappa1000.png")
 
 
 def figure_dims(res, out):
-    fig, ax = plt.subplots(figsize=(8.5, 5))
+    fig, ax = plt.subplots(figsize=(PAGE_WIDTH - 1.4, 2.6))
     xs = np.log10(DIMS)
     _errorbar_panel(ax, res, DIMS, xs, floor=[np.sqrt(d * (d + 1) / N_PARTICLES) for d in DIMS])
     ax.set_xticks(xs)
     ax.set_xticklabels([str(d) for d in DIMS])
     ax.set_xlabel(f"dimension d (κ = {KAPPA_DIMS:g})")
-    ax.set_ylabel("whitened covariance error")
+    ax.set_ylabel("whitened covariance error\n(median and IQR, 10 seeds)")
     ax.set_yscale("log")
-    ax.set_title("Figure 1c: whitened covariance error vs. dimension (n = 100, 5,000 evaluations)")
-    ax.legend(loc="upper left", fontsize=8, ncol=2)
-    fig.tight_layout()
+    ax.margins(x=0.06)
+    ax.set_title("BaM-SVGD is the most accurate up to d = 10; Hessian-SVGD at d = 50")
+    _legend_right(ax)
     savefig(fig, out / "fig1c_cov_error_vs_dimension.png")
 
 

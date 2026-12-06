@@ -67,16 +67,20 @@ from bamsvgd.hmc import effective_sample_size, run_hmc, split_rhat
 from bamsvgd.metrics import predictive_accuracy, predictive_log_likelihood
 from bamsvgd.targets import blr_neg_hessian, blr_score
 from experiments._common import (
+    PAGE_WIDTH,
+    REFERENCE_COLOR,
+    SIZE_NOTE,
     display_path,
     environment,
+    line_style,
     load_json,
     output_dir,
+    panel_letters,
     plt,
     save_json,
     savefig,
     start_log,
     stop_log,
-    suptitle_above,
 )
 from experiments._covertype import DEFAULT_DATA, load_data
 
@@ -119,14 +123,6 @@ GRIDS = {
     "ADVI": {"lr": [1e-3, 3e-3, 1e-2, 3e-2, 0.1]},
 }
 METHODS = list(GRIDS)
-COLORS = {
-    "SVGD": "#d62728",
-    "SVGD-AdaGrad": "#e377c2",
-    "Hessian-SVGD": "#7f7f7f",
-    "BaM-SVGD": "#1f77b4",
-    "BaM": "#2ca02c",
-    "ADVI": "#ff7f0e",
-}
 BANDWIDTH_MULTS = [0.1, 1.0, 10.0, 100.0]
 WARMUP_LAMBDAS = [0.5, 1.0, 5.0, 50.0]
 WARMUP_LRS = [1e-3, 1e-2, 1e-1]
@@ -460,60 +456,87 @@ def _fmt(a):
 # Figures
 # ---------------------------------------------------------------------------
 def figure_main(res, floor, out):
-    fig, axes = plt.subplots(1, 2, figsize=(13, 4.6))
+    """Points with mean ± sd over seeds (bars would misread on a log axis)."""
+    fig, axes = plt.subplots(1, 2, figsize=(PAGE_WIDTH, 2.7))
     x = np.arange(len(METHODS))
-    for ax, key, label in [
-        (axes[0], "mean_err_sd", "posterior-mean error (posterior sds)"),
-        (axes[1], "sd_log_err", "marginal-sd error (0 = exact)"),
-    ]:
-        vals = [res[m]["mean_std"][key] for m in METHODS]
-        ax.bar(
-            x,
-            [v[0] for v in vals],
-            yerr=[v[1] for v in vals],
-            capsize=4,
-            color=[COLORS[m] for m in METHODS],
-            alpha=0.85,
-            edgecolor="k",
+    panels = [
+        (
+            axes[0],
+            "mean_err_sd",
+            "posterior-mean error\n(posterior standard deviations)",
+            "BaM-SVGD and ADVI are closest\nto the posterior mean",
+        ),
+        (
+            axes[1],
+            "sd_log_err",
+            "marginal standard-deviation\nerror (0 = exact)",
+            "BaM-SVGD and BaM get the\nmarginal spreads right",
+        ),
+    ]
+    for ax, key, ylabel, title in panels:
+        for xi, m in zip(x, METHODS):
+            mean, sd = res[m]["mean_std"][key]
+            st = line_style(m)
+            ax.errorbar(
+                xi,
+                mean,
+                yerr=sd,
+                ls="none",
+                marker=st["marker"],
+                color=st["color"],
+                ms=st["ms"] + 1,
+                zorder=st["zorder"],
+                elinewidth=1,
+            )
+        ax.axhline(floor[key], color=REFERENCE_COLOR, ls=":", lw=1, zorder=0)
+        ax.annotate(
+            "100 iid draws from the HMC moments",
+            (x[0] - 0.3, floor[key]),
+            textcoords="offset points",
+            xytext=(0, 3),
+            fontsize=SIZE_NOTE,
+            color=REFERENCE_COLOR,
         )
-        ax.axhline(floor[key], color="k", ls=":", lw=1.2, label="100 iid draws from the posterior")
         ax.set_xticks(x)
-        ax.set_xticklabels(METHODS, rotation=15, fontsize=9)
-        ax.set_ylabel(label)
+        ax.set_xticklabels(METHODS, rotation=30, ha="right")
+        ax.set_xlim(-0.6, len(METHODS) - 0.4)
         ax.set_yscale("log")
-        ax.legend(fontsize=8)
-    axes[0].set_title("Accuracy of the posterior mean")
-    axes[1].set_title("Accuracy of the marginal standard deviations")
-    suptitle_above(
-        fig,
-        "Figure 3a: posterior accuracy against an HMC reference on Covertype "
-        "(35,000 score evaluations, tuned on validation data; mean ± std, 5 seeds)",
-    )
+        ax.set_ylabel(ylabel)
+        ax.set_title(title)
+    fig.tight_layout(w_pad=2.0)
+    panel_letters(fig, axes)
     savefig(fig, out / "fig3a_posterior_accuracy.png")
 
 
 def figure_bandwidth(bw, out):
-    fig, axes = plt.subplots(1, 2, figsize=(13, 4.6))
+    fig, axes = plt.subplots(1, 2, figsize=(PAGE_WIDTH, 2.7))
     xs = np.log10(BANDWIDTH_MULTS)
     for m, r in bw.items():
-        axes[0].plot(
-            xs, [r[c]["test_acc"] for c in BANDWIDTH_MULTS], "o-", lw=2, color=COLORS[m], label=m
-        )
-        axes[1].plot(
-            xs, [r[c]["mean_err_sd"] for c in BANDWIDTH_MULTS], "o-", lw=2, color=COLORS[m], label=m
-        )
+        st = line_style(m)
+        axes[0].plot(xs, [r[c]["test_acc"] for c in BANDWIDTH_MULTS], **st)
+        axes[1].plot(xs, [r[c]["mean_err_sd"] for c in BANDWIDTH_MULTS], **st)
     for ax in axes:
         ax.set_xticks(xs)
         ax.set_xticklabels([f"{c:g}" for c in BANDWIDTH_MULTS])
         ax.set_xlabel("bandwidth relative to the tuned bandwidth")
-        ax.legend(fontsize=8)
-    axes[0].set_ylabel("test accuracy")
-    axes[1].set_ylabel("posterior-mean error (posterior sds)")
+        ax.margins(x=0.05)
+    axes[0].set_ylabel("test accuracy\n(mean over 5 seeds)")
+    axes[0].set_title("BaM-SVGD's accuracy barely\ndepends on the bandwidth")
+    axes[1].set_ylabel("posterior-mean error\n(posterior standard deviations)")
     axes[1].set_yscale("log")
-    suptitle_above(
-        fig,
-        "Figure 3b: kernel-bandwidth sensitivity around the tuned settings (mean over 5 seeds)",
+    axes[1].set_title("BaM-SVGD's mean error is the\nlowest at every bandwidth")
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.tight_layout(w_pad=2.0, rect=(0, 0.08, 1, 1))
+    fig.legend(
+        handles,
+        labels,
+        loc="lower center",
+        bbox_to_anchor=(0.5, 0.0),
+        ncol=len(handles),
+        handlelength=1.6,
+        columnspacing=1.2,
     )
+    panel_letters(fig, axes)
     savefig(fig, out / "fig3b_bandwidth_sensitivity.png")
 
 

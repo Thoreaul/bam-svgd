@@ -44,9 +44,15 @@ from bamsvgd import bam_svgd, run_bam, run_preconditioned_svgd
 from bamsvgd.metrics import mode_fractions, sliced_w2
 from bamsvgd.targets import GaussianMixture, collinear_gmm
 from experiments._common import (
+    METHOD_STYLE,
+    PAGE_WIDTH,
+    REFERENCE_COLOR,
+    SIZE_NOTE,
     display_path,
+    line_style,
     load_json,
     output_dir,
+    panel_letters,
     plt,
     save_json,
     savefig,
@@ -82,13 +88,6 @@ BALANCED = 0.3  # a run "covers both modes" if each mode holds at least this fra
 
 METHODS = ["SVGD", "SVGD-AdaGrad", "BaM", "BaM-init-only-SVGD", "BaM-SVGD"]
 TUNED = [m for m in METHODS if m != "BaM"]
-COLORS = {
-    "SVGD": "#d62728",
-    "SVGD-AdaGrad": "#e377c2",
-    "BaM": "#2ca02c",
-    "BaM-init-only-SVGD": "#9467bd",
-    "BaM-SVGD": "#1f77b4",
-}
 
 
 def two_mode(a: float) -> GaussianMixture:
@@ -369,39 +368,61 @@ def _density(gmm, xlim, ylim):
     return XX, YY, np.exp(gmm.log_prob(np.stack([XX.ravel(), YY.ravel()], 1))).reshape(XX.shape)
 
 
-def _panel(ax, X, gmm, grid, color, xlim, ylim):
-    ax.contourf(*grid, levels=10, cmap="Blues", alpha=0.6)
+def _panel(ax, X, gmm, grid, method, xlim, ylim):
+    """Target density (grey contours), particles, component means (black plus signs)."""
+    ax.contourf(*grid, levels=8, cmap="Greys", alpha=0.45)
     if X is not None:
-        ax.scatter(X[:, 0], X[:, 1], s=12, c=color, alpha=0.8, edgecolors="k", linewidths=0.3)
-    ax.scatter(gmm.means[:, 0], gmm.means[:, 1], marker="x", c="red", s=80, linewidths=2)
+        ax.scatter(
+            X[:, 0], X[:, 1], s=4, color=METHOD_STYLE[method]["color"], alpha=0.9, linewidths=0
+        )
+    ax.scatter(gmm.means[:, 0], gmm.means[:, 1], marker="+", color="black", s=30, linewidths=1)
     ax.set_xlim(*xlim)
     ax.set_ylim(*ylim)
     ax.set_aspect("equal")
+    ax.set_xticks([])
+    ax.set_yticks([])
+    for side in ("left", "bottom"):
+        ax.spines[side].set_color("#BBBBBB")
+
+
+def _limits(Xs, half_x, half_y):
+    """Symmetric limits that hold the default box and every particle, with a margin."""
+    pts = [X for X in Xs if X is not None]
+    if pts:
+        P = np.concatenate(pts)
+        half_x = max(half_x, float(np.abs(P[:, 0]).max()) + 0.5)
+        half_y = max(half_y, float(np.abs(P[:, 1]).max()) + 0.5)
+    return (-half_x, half_x), (-half_y, half_y)
 
 
 def figure_flat_top(res, gmm, out, seed=0):
-    xlim, ylim = (-5, 5), (-3, 3)
+    xlim, ylim = _limits([res[m]["_X"][seed] for m in METHODS], 5.0, 3.0)
     grid = _density(gmm, xlim, ylim)
-    fig, axes = plt.subplots(1, len(METHODS), figsize=(18, 2.9))
+    fig, axes = plt.subplots(1, len(METHODS), figsize=(PAGE_WIDTH, 1.55))
     for ax, m in zip(axes, METHODS):
-        _panel(ax, res[m]["_X"][seed], gmm, grid, COLORS[m], xlim, ylim)
-        ax.set_title(
-            f"{m}\nsliced W2 = {res[m]['sliced_w2_median']:.3f} (10-seed median)", fontsize=9
-        )
+        _panel(ax, res[m]["_X"][seed], gmm, grid, m, xlim, ylim)
+        ax.set_title(m, fontsize=SIZE_NOTE, loc="center")
+        ax.set_xlabel(f"sliced W2 {res[m]['sliced_w2_median']:.2f}", fontsize=SIZE_NOTE)
     suptitle_above(
         fig,
-        f"Figure 2a: flat-topped three-component mixture, start (0,0), seed {seed} "
-        "(red crosses = component means)",
+        "Flat-topped mixture: every SVGD variant recovers the target; "
+        "BaM's single Gaussian does not",
+        x=0.0,
+        ha="left",
     )
     savefig(fig, out / "fig2a_flat_top_particles.png")
 
 
 def figure_sweep(res, fits, out):
     a = np.array(HALF_SEPARATIONS)
-    fig, axes = plt.subplots(1, 3, figsize=(18, 4.8))
+    fig = plt.figure(figsize=(PAGE_WIDTH, 2.9))
+    gs = fig.add_gridspec(1, 4, width_ratios=[1, 1, 0.3, 1], wspace=0.08)
+    ax_a = fig.add_subplot(gs[0, 0])
+    ax_b = fig.add_subplot(gs[0, 1], sharey=ax_a)
+    ax_c = fig.add_subplot(gs[0, 3])
     for ax, starts, title in [
-        (axes[0], [CENTRE], "start at the centre of symmetry (0,0)"),
-        (axes[1], OFF_CENTRE, "off-centre starts (2,1) and (-3,2), pooled"),
+        (ax_a, [CENTRE], "Centre start:\nSVGD stays accurate"),
+        (ax_b, OFF_CENTRE, "Off-centre starts:\nAdaGrad degrades least"),
     ]:
         for m in METHODS:
             ws = [pooled(res[x], starts, m, "sliced_w2_per_seed") for x in a]
@@ -409,55 +430,74 @@ def figure_sweep(res, fits, out):
             lo = np.array([np.percentile(w, 25) for w in ws])
             hi = np.array([np.percentile(w, 75) for w in ws])
             ok = np.isfinite(med) & np.isfinite(lo) & np.isfinite(hi)
-            ax.errorbar(
-                a[ok],
-                med[ok],
-                yerr=[med[ok] - lo[ok], hi[ok] - med[ok]],
-                marker="o",
-                capsize=3,
-                lw=2,
-                color=COLORS[m],
-                label=m,
-            )
-        ax.axvline(1.0, color="gray", ls=":", alpha=0.7)
-        ax.set_xlabel("half-separation a (modes at −a and +a, unit variance)")
-        ax.set_ylabel("sliced W2 to the target (median and IQR)")
+            ax.errorbar(a[ok], med[ok], yerr=[med[ok] - lo[ok], hi[ok] - med[ok]], **line_style(m))
+        ax.axvline(1.0, color=REFERENCE_COLOR, ls=":", lw=0.8, zorder=0)
+        ax.set_xlabel("half-separation a")
         ax.set_title(title)
-    top = max(ax.get_ylim()[1] for ax in axes[:2])
-    for ax in axes[:2]:
-        ax.set_ylim(0, top)
-    axes[0].legend(fontsize=8)
-    ax = axes[2]
-    ax.plot(a, [fits[x]["var_x_ratio_median"] for x in a], "o-", color=COLORS["BaM"], lw=2)
-    ax.axhline(1.0, color="k", ls=":", lw=1)
-    ax.plot(a, 1.0 / (1.0 + a**2), "k--", lw=1, label="value if BaM fits one component exactly")
-    ax.set_xlabel("half-separation a")
-    ax.set_ylabel("BaM variance along the mode axis\n(relative to the target's, median)")
-    ax.set_title("What the BaM warm-up converges to")
-    ax.legend(fontsize=8)
-    suptitle_above(
-        fig,
-        "Figure 2b: two-mode targets. From the centre of symmetry vanilla SVGD covers both modes; "
-        "from off-centre starts only SVGD-AdaGrad still does for a ≥ 3",
+    ax_a.annotate(
+        "bimodal\nfor a > 1",
+        (1.0, 1),
+        xycoords=("data", "axes fraction"),
+        textcoords="offset points",
+        xytext=(3, -2),
+        ha="left",
+        va="top",
+        fontsize=SIZE_NOTE,
+        color=REFERENCE_COLOR,
     )
+    ax_a.set_ylabel("sliced W2 to the target\n(median and IQR)")
+    ax_a.set_ylim(bottom=0)
+    plt.setp(ax_b.get_yticklabels(), visible=False)
+    handles, labels = ax_a.get_legend_handles_labels()
+    fig.legend(
+        handles,
+        labels,
+        loc="upper center",
+        bbox_to_anchor=(0.5, 0.0),
+        ncol=len(METHODS),
+        handlelength=1.6,
+        columnspacing=1.2,
+    )
+    ratio = [fits[x]["var_x_ratio_median"] for x in a]
+    ax_c.plot(a, ratio, **{**line_style("BaM"), "label": None})
+    ax_c.plot(a, 1.0 / (1.0 + a**2), ls="--", color=REFERENCE_COLOR, lw=1, label="one component")
+    ax_c.axhline(1.0, color=REFERENCE_COLOR, ls=":", lw=0.8)
+    ax_c.annotate(
+        "target",
+        (a[-1], 1.0),
+        textcoords="offset points",
+        xytext=(0, 3),
+        ha="right",
+        fontsize=SIZE_NOTE,
+        color=REFERENCE_COLOR,
+    )
+    ax_c.legend(loc="upper right", bbox_to_anchor=(1.0, 0.92), handlelength=1.8)
+    ax_c.set_xlabel("half-separation a")
+    ax_c.set_ylabel("BaM variance along the\nmode axis, relative to target")
+    ax_c.set_ylim(0, 1.12)
+    ax_c.set_title("BaM's fit shrinks\nto one mode")
+    fig.subplots_adjust(left=0.1, right=0.99, top=0.82, bottom=0.18)
+    panel_letters(fig, (ax_a, ax_b, ax_c))
     savefig(fig, out / "fig2b_separation_sweep.png")
 
 
 def figure_failure(res, out, a_vals=(2.0, 4.0), start="(2,1)", seed=0):
-    fig, axes = plt.subplots(len(a_vals), len(METHODS), figsize=(18, 2.3 * len(a_vals)))
+    fig, axes = plt.subplots(len(a_vals), len(METHODS), figsize=(PAGE_WIDTH, 2.6))
     for i, a in enumerate(a_vals):
         g = two_mode(a)
-        xlim, ylim = (-a - 4, a + 4), (-3.5, 3.5)
+        xlim, ylim = _limits([res[a][start][m]["_X"][seed] for m in METHODS], a + 4, 3.5)
         grid = _density(g, xlim, ylim)
         for j, m in enumerate(METHODS):
-            _panel(axes[i, j], res[a][start][m]["_X"][seed], g, grid, COLORS[m], xlim, ylim)
+            _panel(axes[i, j], res[a][start][m]["_X"][seed], g, grid, m, xlim, ylim)
             if i == 0:
-                axes[i, j].set_title(m, fontsize=9)
-        axes[i, 0].set_ylabel(f"a = {a:g}", fontsize=10)
+                axes[i, j].set_title(m, fontsize=SIZE_NOTE, loc="center")
+        axes[i, 0].set_ylabel(f"a = {a:g}")
     suptitle_above(
         fig,
-        f"Figure 2c: particles from the off-centre start {start}, seed {seed}, "
-        f"at a = {a_vals[0]:g} and a = {a_vals[1]:g}",
+        f"Off-centre start {start}, seed {seed}: at a = {a_vals[0]:g} every SVGD variant "
+        f"covers both modes; at a = {a_vals[1]:g} only SVGD-AdaGrad does",
+        x=0.0,
+        ha="left",
     )
     savefig(fig, out / "fig2c_failure_case.png")
 
