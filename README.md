@@ -186,7 +186,7 @@ tests/                      unit tests and reproduction tests
 - Liu, Q., & Wang, D. (2016). Stein variational gradient descent: a general purpose Bayesian inference algorithm. *NeurIPS*.
 - Wang, D., Tang, Z., Bajaj, C., & Liu, Q. (2019). Stein variational gradient descent with matrix-valued kernels. *NeurIPS*.
 - Kucukelbir, A., Tran, D., Ranganath, R., Gelman, A., & Blei, D. M. (2017). Automatic differentiation variational inference. *JMLR*.
-- Gelman, A., Carlin, J. B., Stern, H. S., Dunson, D. B., Vehtari, A., & Rubin, D. B. (2013). *Bayesian Data Analysis*, 3rd ed. (split-$\hat R$, effective sample size).
+- Gelman, A., Carlin, J. B., Stern, H. S., Dunson, D. B., Vehtari, A., & Rubin, D. B. (2013). *Bayesian Data Analysis*, 3rd ed.
 - Covertype data: Blackard, J. A., & Dean, D. J. (1999), via the LIBSVM data repository (Chang & Lin).
 
 ## License
